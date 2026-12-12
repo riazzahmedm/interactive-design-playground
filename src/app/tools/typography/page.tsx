@@ -482,7 +482,7 @@ export default function TypographyPage() {
             />
           </ArtboardFrame>
         </div>
-        <div className="shrink-0 flex gap-2 px-3 py-2 border-t border-surface-border bg-surface-raised">
+        <div className="shrink-0 flex flex-wrap gap-2 px-3 py-2 border-t border-surface-border bg-surface-raised">
           <button onClick={handleExportSVG} className="px-3 py-1.5 text-xs rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
             Export SVG
           </button>

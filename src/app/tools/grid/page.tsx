@@ -8,6 +8,8 @@ import Select from "@/components/ui/Select";
 import SVGCanvas from "@/components/canvas/SVGCanvas";
 import ArtboardFrame from "@/components/canvas/ArtboardFrame";
 import { useDesignStore } from "@/core/store";
+import { generateId } from "@/core/identity";
+import type { CanvasSettings } from "@/core/types";
 import {
   generateGrid,
   DEFAULT_GRID_PARAMS,
@@ -24,9 +26,25 @@ const GRID_OPTIONS: { label: string; value: GridType }[] = [
   { label: "Radial", value: "radial" },
 ];
 
+// This tool's own artboard, so Workspace settings such as its background don't leak in.
+const GRID_CANVAS: CanvasSettings = {
+  width: 700,
+  height: 500,
+  backgroundColor: "#0a0a0a",
+  backgroundTransparent: false,
+  showGrid: true,
+  gridSize: 20,
+  showRulers: true,
+  snapToGrid: false,
+  snapToObjects: false,
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+};
+
 export default function GridPage() {
   const [params, setParams] = useState<GridParams>(DEFAULT_GRID_PARAMS);
-  const { addNodes, canvas } = useDesignStore();
+  const { addNodes } = useDesignStore();
 
   const previewNodes = useMemo(() => generateGrid(params), [params]);
 
@@ -34,11 +52,13 @@ export default function GridPage() {
     setParams((prev) => ({ ...prev, ...p }));
 
   const handleSendToWorkspace = () => {
-    addNodes(generateGrid(params));
+    // Grouped, so the grid moves as one piece. Ungroup in the Workspace to edit single cells.
+    const groupId = generateId();
+    addNodes(generateGrid(params).map((node) => ({ ...node, groupId })));
   };
 
   const handleExportSVG = () => {
-    downloadSVG(generateGrid(params), { ...canvas, width: 700, height: 500 }, "grid.svg");
+    downloadSVG(generateGrid(params), GRID_CANVAS, "grid.svg");
   };
 
   const isRadial = params.gridType === "radial";
@@ -198,7 +218,8 @@ export default function GridPage() {
       onExport={handleExportSVG}
     >
       <ArtboardFrame label="Artboard — Grid" width={700} height={500}>
-        <SVGCanvas nodes={previewNodes} canvas={canvas} />
+        {/* Same settings as the exported file, independent of the Workspace. */}
+        <SVGCanvas nodes={previewNodes} canvas={GRID_CANVAS} />
       </ArtboardFrame>
     </ToolLayout>
   );

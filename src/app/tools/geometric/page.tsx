@@ -84,6 +84,8 @@ export default function GeometricPage() {
   const { addNode } = useDesignStore();
 
   const markup = useMemo(() => renderGeoSVG(objects, selIds, grid), [objects, selIds, grid]);
+  // What leaves the tool: the shapes only, without the grid or selection boxes.
+  const artwork = () => renderGeoSVG(objects, [], { ...grid, show: false });
 
   const select = (id: string, shift: boolean) => {
     setSelIds((prev) => {
@@ -200,7 +202,7 @@ export default function GeometricPage() {
       opacity: 1,
       locked: false,
       visible: true,
-      markup,
+      markup: artwork(),
       width: ARTBOARD_W,
       height: ARTBOARD_H,
     };
@@ -208,7 +210,7 @@ export default function GeometricPage() {
   };
 
   const handleExportSVG = () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ARTBOARD_W} ${ARTBOARD_H}" width="${ARTBOARD_W}" height="${ARTBOARD_H}"><rect width="${ARTBOARD_W}" height="${ARTBOARD_H}" fill="#0a0a0a"/>${markup}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ARTBOARD_W} ${ARTBOARD_H}" width="${ARTBOARD_W}" height="${ARTBOARD_H}"><rect width="${ARTBOARD_W}" height="${ARTBOARD_H}" fill="#0a0a0a"/>${artwork()}</svg>`;
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -488,7 +490,7 @@ export default function GeometricPage() {
             />
           </ArtboardFrame>
         </div>
-        <div className="shrink-0 flex gap-2 px-3 py-2 border-t border-surface-border bg-surface-raised">
+        <div className="shrink-0 flex flex-wrap gap-2 px-3 py-2 border-t border-surface-border bg-surface-raised">
           <button onClick={handleExportSVG} className="px-3 py-1.5 text-xs rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
             Export SVG
           </button>

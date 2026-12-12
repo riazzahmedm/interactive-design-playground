@@ -1,13 +1,16 @@
 "use client";
 
-import { useRef, useState, useCallback, useEffect, type MouseEvent, type WheelEvent } from "react";
+import { useRef, useState, useCallback, useEffect, useLayoutEffect, type PointerEvent, type MouseEvent as ReactMouseEvent, type WheelEvent } from "react";
 import type { SceneNode, CanvasSettings } from "@/core/types";
 
 interface SVGCanvasProps {
   nodes: SceneNode[];
   canvas: CanvasSettings;
   selectedIds?: string[];
-  onSelect?: (id: string) => void;
+  /** `additive` means add to / remove from the selection instead of replacing it. */
+  onSelect?: (id: string, additive: boolean) => void;
+  /** Makes every tap additive, for touch screens with no Shift key. */
+  multiSelect?: boolean;
   onDeselect?: () => void;
   onPanZoom?: (patch: Partial<CanvasSettings>) => void;
   /** Called continuously while a node is being dragged, with the delta in SVG units. */
@@ -17,6 +20,8 @@ interface SVGCanvasProps {
   /** Clicking a ruler strip adds a guide at that canvas-space position (approximates the original's drag-from-ruler gesture). */
   onAddGuide?: (orientation: "horizontal" | "vertical", position: number) => void;
   className?: string;
+  /** Sizes the canvas so that 100% zoom fits the available space. */
+  fitToContainer?: boolean;
 }
 
 // Raw-markup nodes (e.g. from the Geometric tool) can embed their own
@@ -188,6 +193,7 @@ function renderNode(node: SceneNode): JSX.Element | null {
     case "guide":
       return (
         <line
+          data-ui
           key={node.id}
           data-id={node.id}
           x1={node.orientation === "vertical" ? node.position : -10000}
@@ -230,8 +236,27 @@ export default function SVGCanvas({
   onRemoveGuide,
   onAddGuide,
   className = "",
+  fitToContainer = false,
+  multiSelect = false,
 }: SVGCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !fitToContainer) return;
+    const measure = () => {
+      const w = el.clientWidth - 48, h = el.clientHeight - 48; // rulers and margin
+      if (w > 0 && h > 0) setFit(Math.min(1, w / canvas.width, h / canvas.height));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fitToContainer, canvas.width, canvas.height]);
+
+  const size = canvas.zoom * (fitToContainer ? fit : 1);
   const [isPanning, setIsPanning] = useState(false);
   const [panStart, setPanStart] = useState({ x: 0, y: 0 });
   const [dragId, setDragId] = useState<string | null>(null);
@@ -244,6 +269,23 @@ export default function SVGCanvas({
   // one tick is unnoticeable, whereas mismatched ids are not.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+
+  // Outlines are measured from the drawn elements, so they work for every kind
+  // of node, including pasted-in markup and text whose size isn't stored.
+  const [outlines, setOutlines] = useState<
+    { id: string; transform: string; x: number; y: number; width: number; height: number }[]
+  >([]);
+
+  useLayoutEffect(() => {
+    const next = selectedIds.flatMap((id) => {
+      const node = nodes.find((n) => n.id === id);
+      const el = svgRef.current?.querySelector<SVGGraphicsElement>(`[data-id="${id}"]`);
+      if (!node || !el || node.type === "guide") return [];
+      const { x, y, width, height } = el.getBBox();
+      return [{ id, transform: `matrix(${node.transform.join(",")})`, x, y, width, height }];
+    });
+    setOutlines((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  });
 
   const handleWheel = useCallback(
     (e: WheelEvent) => {
@@ -265,7 +307,7 @@ export default function SVGCanvas({
   );
 
   const handleMouseDown = useCallback(
-    (e: MouseEvent) => {
+    (e: PointerEvent) => {
       if (e.button === 1 || (e.button === 0 && e.altKey)) {
         setIsPanning(true);
         setPanStart({ x: e.clientX - canvas.panX, y: e.clientY - canvas.panY });
@@ -285,21 +327,32 @@ export default function SVGCanvas({
       // before the native mouseup/click events continue; doing selection as
       // part of the same gesture that starts a drag sidesteps that entirely,
       // and matches the original app's own mousedown-driven selection model.
+      const additive = multiSelect || e.shiftKey || e.ctrlKey || e.metaKey;
       if (id) {
-        onSelect?.(id);
+        if (additive) {
+          onSelect?.(id, true);
+          return;
+        }
+        // Pressing on one of several selected items keeps them all, so they drag together.
+        if (!selectedIds.includes(id)) onSelect?.(id, false);
         if (onNodeMove) {
           setDragId(id);
           setDragLast({ x: e.clientX, y: e.clientY });
         }
       } else {
-        onDeselect?.();
+        if (!additive) onDeselect?.();
+        // A finger has no scroll wheel, so dragging empty space moves the view.
+        if (e.pointerType === "touch" && onPanZoom) {
+          setIsPanning(true);
+          setPanStart({ x: e.clientX - canvas.panX, y: e.clientY - canvas.panY });
+        }
       }
     },
-    [canvas.panX, canvas.panY, onNodeMove, onSelect, onDeselect, nodes]
+    [canvas.panX, canvas.panY, onPanZoom, onNodeMove, onSelect, onDeselect, nodes, selectedIds, multiSelect]
   );
 
   const handleDoubleClick = useCallback(
-    (e: MouseEvent) => {
+    (e: ReactMouseEvent) => {
       const target = e.target as SVGElement;
       const id = resolveNodeId(target);
       const resolvedNode = id ? nodes.find((n) => n.id === id) : undefined;
@@ -309,7 +362,7 @@ export default function SVGCanvas({
   );
 
   const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
+    (e: PointerEvent) => {
       if (isPanning) {
         onPanZoom?.({
           panX: e.clientX - panStart.x,
@@ -318,15 +371,17 @@ export default function SVGCanvas({
         return;
       }
       if (dragId && onNodeMove) {
-        const dx = (e.clientX - dragLast.x) / canvas.zoom;
-        const dy = (e.clientY - dragLast.y) / canvas.zoom;
+        // Screen pixels per canvas unit, including any shrink-to-fit.
+        const scale = svgRef.current?.getScreenCTM()?.a || canvas.zoom;
+        const dx = (e.clientX - dragLast.x) / scale;
+        const dy = (e.clientY - dragLast.y) / scale;
         if (dx !== 0 || dy !== 0) {
-          onNodeMove(dragId, dx, dy);
+          (selectedIds.includes(dragId) ? selectedIds : [dragId]).forEach((id) => onNodeMove(id, dx, dy));
           setDragLast({ x: e.clientX, y: e.clientY });
         }
       }
     },
-    [isPanning, panStart, onPanZoom, dragId, dragLast, canvas.zoom, onNodeMove]
+    [isPanning, panStart, onPanZoom, dragId, dragLast, canvas.zoom, onNodeMove, selectedIds]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -339,14 +394,20 @@ export default function SVGCanvas({
 
   return (
     <div
-      className={`w-full h-full flex items-center justify-center relative ${className}`}
+      ref={containerRef}
+      className={`select-none w-full h-full flex items-center justify-center relative ${className}`}
       onWheel={handleWheel as any}
-      onMouseDown={handleMouseDown}
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-      onMouseLeave={handleMouseUp}
+      onPointerDown={handleMouseDown}
+      onPointerMove={handleMouseMove}
+      onPointerUp={handleMouseUp}
+      onPointerCancel={handleMouseUp}
+      onPointerLeave={handleMouseUp}
       onDoubleClick={handleDoubleClick}
-      style={{ cursor: isPanning || dragId ? "grabbing" : onNodeMove ? "pointer" : "default" }}
+      style={{
+        cursor: isPanning || dragId ? "grabbing" : onNodeMove ? "pointer" : "default",
+        // Stops a finger drag from scrolling the page instead of moving an element.
+        touchAction: onNodeMove ? "none" : undefined,
+      }}
     >
       {showRulers && (
         <>
@@ -354,11 +415,11 @@ export default function SVGCanvas({
             title="Click to add a vertical guide"
             className="absolute top-0 left-0 right-0 bg-surface-raised border-b border-surface-border cursor-crosshair z-10"
             style={{ height: RULER_SIZE }}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.stopPropagation();
-              const svgRect = svgRef.current?.getBoundingClientRect();
-              if (!svgRect) return;
-              const canvasX = (e.clientX - svgRect.left) / canvas.zoom;
+              const ctm = svgRef.current?.getScreenCTM();
+              if (!ctm) return;
+              const canvasX = (e.clientX - ctm.e) / ctm.a;
               onAddGuide?.("vertical", Math.round(canvasX));
             }}
           />
@@ -366,11 +427,11 @@ export default function SVGCanvas({
             title="Click to add a horizontal guide"
             className="absolute top-0 left-0 bottom-0 bg-surface-raised border-r border-surface-border cursor-crosshair z-10"
             style={{ width: RULER_SIZE }}
-            onMouseDown={(e) => {
+            onPointerDown={(e) => {
               e.stopPropagation();
-              const svgRect = svgRef.current?.getBoundingClientRect();
-              if (!svgRect) return;
-              const canvasY = (e.clientY - svgRect.top) / canvas.zoom;
+              const ctm = svgRef.current?.getScreenCTM();
+              if (!ctm) return;
+              const canvasY = (e.clientY - ctm.f) / ctm.d;
               onAddGuide?.("horizontal", Math.round(canvasY));
             }}
           />
@@ -383,10 +444,10 @@ export default function SVGCanvas({
       <svg
         ref={svgRef}
         viewBox={viewBox}
-        className="max-w-full max-h-full"
+        className={fitToContainer ? "shrink-0" : "max-w-full max-h-full"}
         style={{
-          width: canvas.width * canvas.zoom,
-          height: canvas.height * canvas.zoom,
+          width: canvas.width * size,
+          height: canvas.height * size,
           transform: `translate(${canvas.panX}px, ${canvas.panY}px)`,
           backgroundColor: canvas.backgroundTransparent
             ? "transparent"
@@ -396,7 +457,7 @@ export default function SVGCanvas({
       >
         {/* Grid */}
         {canvas.showGrid && (
-          <g opacity={0.08}>
+          <g data-ui opacity={0.08}>
             <defs>
               <pattern
                 id="grid"
@@ -419,30 +480,22 @@ export default function SVGCanvas({
         {/* Nodes */}
         {mounted && nodes.map(renderNode)}
 
-        {/* Selection outlines */}
-        {mounted && selectedIds.map((id) => {
-          const node = nodes.find((n) => n.id === id);
-          if (!node) return null;
-          const transform = `matrix(${node.transform.join(",")})`;
-          if (node.type === "shape") {
-            return (
-              <rect
-                key={`sel-${id}`}
-                x={-2}
-                y={-2}
-                width={node.width + 4}
-                height={node.height + 4}
-                transform={transform}
-                fill="none"
-                stroke="#6366f1"
-                strokeWidth={1.5}
-                strokeDasharray="4 2"
-                pointerEvents="none"
-              />
-            );
-          }
-          return null;
-        })}
+        {/* Selection outlines: editing chrome, left out of exports */}
+        <g data-ui pointerEvents="none" fill="none">
+          {outlines.map(({ id, transform, x, y, width, height }) => (
+            <rect
+              key={id}
+              transform={transform}
+              x={x - 4}
+              y={y - 4}
+              width={width + 8}
+              height={height + 8}
+              stroke="#9245FF"
+              strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </g>
       </svg>
     </div>
   );

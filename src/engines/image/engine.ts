@@ -1,236 +1,284 @@
-// Image Playground engine — pure canvas-pixel processing functions.
-// Everything here takes an already-loaded HTMLImageElement/ImageData and a
-// params object, and returns a new ImageData / draws to a destination
-// canvas. No DOM lookups, no global state — safe to call from a React
-// component's effect or event handler.
+// Image Playground engine, ported from the original single-file app.
+// Pure canvas-pixel processing: no DOM lookups and no global state.
+
+export const IMAGE_W = 700;
+export const IMAGE_H = 500;
+
+export type ImageTechnique =
+  | "none"
+  | "grayscale"
+  | "posterize"
+  | "threshold"
+  | "edges"
+  | "mosaic"
+  | "duotone";
 
 export interface ImageParams {
-  brightness: number; // -100..100
-  contrast: number; // -100..100
-  saturation: number; // -100..100
-  posterizeLevels: number; // 2..16, 0 = off
-  threshold: number; // 0 = off, else 1..255
-  edgeDetect: boolean;
-  mosaicSize: number; // 0 = off, else px
-  rotate: number; // degrees
-  scale: number; // %
-  posX: number;
-  posY: number;
-  opacity: number; // 0..1
+  technique: ImageTechnique;
+  // per-technique options
+  posterizeLevels: number; // 2..8
+  threshold: number; // 0..255
+  thresholdFg: string;
+  thresholdBg: string;
+  edgeSensitivity: number; // 10..200
+  edgeFg: string;
+  edgeBg: string;
+  mosaicSize: number; // 6..48 px
+  duotoneDark: string;
+  duotoneLight: string;
+  // contour outline
   outlineOn: boolean;
   outlineWidth: number;
   outlineColor: string;
-  cropTop: number;
-  cropRight: number;
+  // position and scale
+  scale: number; // %
+  rotate: number; // degrees
+  posX: number;
+  posY: number;
+  opacity: number; // 0..100
+  cropTop: number; // %
   cropBottom: number;
   cropLeft: number;
+  cropRight: number;
   backgroundTransparent: boolean;
   backgroundColor: string;
+  // colour and contrast
+  brightness: number; // -100..100
+  contrast: number; // -100..100
+  saturation: number; // 0..200 %
+  invert: boolean;
 }
 
 export const DEFAULT_IMAGE_PARAMS: ImageParams = {
-  brightness: 0,
-  contrast: 0,
-  saturation: 0,
-  posterizeLevels: 0,
-  threshold: 0,
-  edgeDetect: false,
-  mosaicSize: 0,
-  rotate: 0,
-  scale: 100,
-  posX: 0,
-  posY: 0,
-  opacity: 1,
+  technique: "none",
+  posterizeLevels: 4,
+  threshold: 128,
+  thresholdFg: "#09090b",
+  thresholdBg: "#f4f6f2",
+  edgeSensitivity: 60,
+  edgeFg: "#09090b",
+  edgeBg: "#f4f6f2",
+  mosaicSize: 18,
+  duotoneDark: "#1a3b2b",
+  duotoneLight: "#e6eae2",
   outlineOn: false,
   outlineWidth: 2,
-  outlineColor: "#ffffff",
+  outlineColor: "#09090b",
+  scale: 100,
+  rotate: 0,
+  posX: 0,
+  posY: 0,
+  opacity: 100,
   cropTop: 0,
-  cropRight: 0,
   cropBottom: 0,
   cropLeft: 0,
+  cropRight: 0,
   backgroundTransparent: true,
   backgroundColor: "#f4f6f2",
+  brightness: 0,
+  contrast: 0,
+  saturation: 100,
+  invert: false,
 };
 
-function clamp(v: number, lo: number, hi: number) {
-  return Math.max(lo, Math.min(hi, v));
+export interface MosaicCell {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  color: string; // hex
+  alpha: number; // 0..1
 }
 
-/** Applies brightness/contrast/saturation/posterize/threshold in one pixel pass. */
-function applyPixelAdjustments(data: Uint8ClampedArray, p: ImageParams) {
-  const brightness = p.brightness * 2.55;
-  const contrastFactor = (259 * (p.contrast + 255)) / (255 * (259 - p.contrast));
-  const satFactor = 1 + p.saturation / 100;
-  const posterizeStep = p.posterizeLevels > 1 ? 255 / (p.posterizeLevels - 1) : 0;
+function hexToRgb(hex: string) {
+  const n = parseInt(hex.replace("#", ""), 16) || 0;
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
 
+const toHex = (r: number, g: number, b: number) =>
+  "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+
+const luminance = (data: Uint8ClampedArray, i: number) =>
+  0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+
+function applyPixelOps(data: Uint8ClampedArray, p: ImageParams) {
+  const sat = p.saturation / 100;
+  const cf = (259 * (p.contrast + 255)) / (255 * (259 - p.contrast));
   for (let i = 0; i < data.length; i += 4) {
-    let r = data[i], g = data[i + 1], b = data[i + 2];
-
-    // brightness
-    r += brightness; g += brightness; b += brightness;
-    // contrast
-    r = contrastFactor * (r - 128) + 128;
-    g = contrastFactor * (g - 128) + 128;
-    b = contrastFactor * (b - 128) + 128;
-    // saturation (simple luminance-based)
+    let r = data[i] + p.brightness;
+    let g = data[i + 1] + p.brightness;
+    let b = data[i + 2] + p.brightness;
+    r = cf * (r - 128) + 128;
+    g = cf * (g - 128) + 128;
+    b = cf * (b - 128) + 128;
     const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-    r = gray + (r - gray) * satFactor;
-    g = gray + (g - gray) * satFactor;
-    b = gray + (b - gray) * satFactor;
-
-    if (posterizeStep > 0) {
-      r = Math.round(r / posterizeStep) * posterizeStep;
-      g = Math.round(g / posterizeStep) * posterizeStep;
-      b = Math.round(b / posterizeStep) * posterizeStep;
+    r = gray + (r - gray) * sat;
+    g = gray + (g - gray) * sat;
+    b = gray + (b - gray) * sat;
+    if (p.invert) {
+      r = 255 - r;
+      g = 255 - g;
+      b = 255 - b;
     }
-
-    if (p.threshold > 0) {
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      const v = lum >= p.threshold ? 255 : 0;
-      r = g = b = v;
-    }
-
-    data[i] = clamp(r, 0, 255);
-    data[i + 1] = clamp(g, 0, 255);
-    data[i + 2] = clamp(b, 0, 255);
+    data[i] = r; // Uint8ClampedArray clamps to 0..255
+    data[i + 1] = g;
+    data[i + 2] = b;
   }
 }
 
-/** Sobel-ish edge detect, operating on a copy of the source pixels. */
-function applyEdgeDetect(src: ImageData): ImageData {
-  const { width, height, data } = src;
-  const out = new ImageData(width, height);
-  const gray = new Float32Array(width * height);
-  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-  }
+function sobelMask(data: Uint8ClampedArray, w: number, h: number, threshold: number) {
+  const gray = new Float32Array(w * h);
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) gray[p] = luminance(data, i);
+  const mask = new Uint8Array(w * h);
   const gx = [-1, 0, 1, -2, 0, 2, -1, 0, 1];
   const gy = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
       let sx = 0, sy = 0, k = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++, k++) {
-          const v = gray[(y + dy) * width + (x + dx)];
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++, k++) {
+          const v = gray[(y + j) * w + (x + i)];
           sx += v * gx[k];
           sy += v * gy[k];
         }
       }
-      const mag = clamp(Math.sqrt(sx * sx + sy * sy), 0, 255);
-      const idx = (y * width + x) * 4;
-      out.data[idx] = out.data[idx + 1] = out.data[idx + 2] = mag;
-      out.data[idx + 3] = 255;
+      mask[y * w + x] = Math.sqrt(sx * sx + sy * sy) > threshold ? 1 : 0;
     }
   }
-  return out;
+  return mask;
 }
 
-function applyMosaic(ctx: CanvasRenderingContext2D, width: number, height: number, size: number) {
-  if (size <= 1) return;
-  const small = document.createElement("canvas");
-  const sw = Math.max(1, Math.round(width / size));
-  const sh = Math.max(1, Math.round(height / size));
-  small.width = sw;
-  small.height = sh;
-  const sctx = small.getContext("2d")!;
-  sctx.imageSmoothingEnabled = true;
-  sctx.drawImage(ctx.canvas, 0, 0, width, height, 0, 0, sw, sh);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, width, height);
-  ctx.drawImage(small, 0, 0, sw, sh, 0, 0, width, height);
-  ctx.imageSmoothingEnabled = true;
+function setRgb(data: Uint8ClampedArray, i: number, c: { r: number; g: number; b: number }) {
+  data[i] = c.r;
+  data[i + 1] = c.g;
+  data[i + 2] = c.b;
+}
+
+function applyTechnique(data: Uint8ClampedArray, w: number, h: number, p: ImageParams) {
+  if (p.technique === "grayscale") {
+    for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = luminance(data, i);
+  } else if (p.technique === "posterize") {
+    const step = 255 / (p.posterizeLevels - 1);
+    for (let i = 0; i < data.length; i += 4) {
+      for (let c = 0; c < 3; c++) data[i + c] = Math.round(Math.round(data[i + c] / step) * step);
+    }
+  } else if (p.technique === "threshold") {
+    const fg = hexToRgb(p.thresholdFg), bg = hexToRgb(p.thresholdBg);
+    for (let i = 0; i < data.length; i += 4) setRgb(data, i, luminance(data, i) < p.threshold ? fg : bg);
+  } else if (p.technique === "duotone") {
+    const dk = hexToRgb(p.duotoneDark), lt = hexToRgb(p.duotoneLight);
+    for (let i = 0; i < data.length; i += 4) {
+      const l = luminance(data, i) / 255;
+      data[i] = dk.r + (lt.r - dk.r) * l;
+      data[i + 1] = dk.g + (lt.g - dk.g) * l;
+      data[i + 2] = dk.b + (lt.b - dk.b) * l;
+    }
+  } else if (p.technique === "edges") {
+    const fg = hexToRgb(p.edgeFg), bg = hexToRgb(p.edgeBg);
+    const mask = sobelMask(data, w, h, p.edgeSensitivity);
+    for (let px = 0; px < mask.length; px++) setRgb(data, px * 4, mask[px] ? fg : bg);
+  }
 }
 
 /**
- * Renders the source image onto `canvas` with every adjustment applied.
- * `canvas` should already be sized to the desired output dimensions.
+ * Renders the image onto `canvas`. Returns the mosaic cells when the technique
+ * is "mosaic" (an empty list otherwise), so they can be exported as vectors.
  */
 export function renderImagePreview(
   canvas: HTMLCanvasElement,
   img: HTMLImageElement,
   p: ImageParams
-) {
-  const ctx = canvas.getContext("2d")!;
-  const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  if (!p.backgroundTransparent) {
-    ctx.save();
+): MosaicCell[] {
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const W = canvas.width, H = canvas.height;
+  const cells: MosaicCell[] = [];
+  const fillBackground = () => {
+    if (p.backgroundTransparent) return;
     ctx.fillStyle = p.backgroundColor;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
+    ctx.fillRect(0, 0, W, H);
+  };
 
-  // crop (expressed as % trimmed from each side of the *source* image)
-  const cw = img.naturalWidth * (1 - p.cropLeft / 100 - p.cropRight / 100);
-  const ch = img.naturalHeight * (1 - p.cropTop / 100 - p.cropBottom / 100);
-  const sx = img.naturalWidth * (p.cropLeft / 100);
-  const sy = img.naturalHeight * (p.cropTop / 100);
+  ctx.clearRect(0, 0, W, H);
+  fillBackground();
+
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  const sx = nw * (p.cropLeft / 100);
+  const sy = nh * (p.cropTop / 100);
+  const sw = Math.max(1, nw * (1 - (p.cropLeft + p.cropRight) / 100));
+  const sh = Math.max(1, nh * (1 - (p.cropTop + p.cropBottom) / 100));
+
+  // Fit the cropped image inside a 560 x 380 box, then apply the user's scale.
+  const baseW = 560, baseH = 380, ar = sw / sh;
+  let drawW = baseW, drawH = baseH;
+  if (ar > baseW / baseH) drawH = baseW / ar;
+  else drawW = baseH * ar;
+  drawW *= p.scale / 100;
+  drawH *= p.scale / 100;
 
   ctx.save();
-  ctx.globalAlpha = p.opacity;
-  ctx.translate(w / 2 + p.posX, h / 2 + p.posY);
+  ctx.translate(W / 2 + p.posX, H / 2 + p.posY);
   ctx.rotate((p.rotate * Math.PI) / 180);
-  const scale = p.scale / 100;
-  const drawW = cw * scale, drawH = ch * scale;
-  ctx.drawImage(img, sx, sy, cw, ch, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.drawImage(img, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
   ctx.restore();
-  ctx.globalAlpha = 1;
 
-  if (p.mosaicSize > 1) applyMosaic(ctx, w, h, p.mosaicSize);
+  const imageData = ctx.getImageData(0, 0, W, H);
+  applyPixelOps(imageData.data, p);
 
-  const needsPixelPass =
-    p.brightness !== 0 ||
-    p.contrast !== 0 ||
-    p.saturation !== 0 ||
-    p.posterizeLevels > 1 ||
-    p.threshold > 0;
-
-  if (needsPixelPass || p.edgeDetect) {
-    let imageData = ctx.getImageData(0, 0, w, h);
-    if (needsPixelPass) applyPixelAdjustments(imageData.data, p);
-    if (p.edgeDetect) imageData = applyEdgeDetect(imageData);
+  if (p.technique !== "mosaic") {
+    applyTechnique(imageData.data, W, H, p);
     ctx.putImageData(imageData, 0, 0);
+  } else {
+    ctx.clearRect(0, 0, W, H);
+    fillBackground();
+    const d = imageData.data, size = p.mosaicSize;
+    for (let y = 0; y < H; y += size) {
+      for (let x = 0; x < W; x += size) {
+        const cw = Math.min(size, W - x), ch = Math.min(size, H - y);
+        let r = 0, g = 0, b = 0, a = 0, n = 0;
+        for (let yy = y; yy < y + ch; yy++) {
+          for (let xx = x; xx < x + cw; xx++) {
+            const i = (yy * W + xx) * 4;
+            r += d[i];
+            g += d[i + 1];
+            b += d[i + 2];
+            a += d[i + 3];
+            n++;
+          }
+        }
+        r = Math.round(r / n);
+        g = Math.round(g / n);
+        b = Math.round(b / n);
+        a = a / n / 255;
+        if (a < 0.08) continue;
+        ctx.fillStyle = `rgba(${r},${g},${b},${a})`;
+        ctx.fillRect(x, y, cw, ch);
+        cells.push({ x, y, w: cw, h: ch, color: toHex(r, g, b), alpha: a });
+      }
+    }
   }
 
   if (p.outlineOn) {
-    ctx.save();
-    ctx.strokeStyle = p.outlineColor;
-    ctx.lineWidth = p.outlineWidth;
-    ctx.strokeRect(p.outlineWidth / 2, p.outlineWidth / 2, w - p.outlineWidth, h - p.outlineWidth);
-    ctx.restore();
-  }
-}
-
-/**
- * Reads back one representative colour per mosaic cell from an already-
- * mosaic'd canvas (each cell is already a uniform block of colour after
- * `applyMosaic` ran, so sampling its center pixel is exact). Used so
- * "Send to Workspace" can hand the Mosaic technique over as true, independent
- * vector rectangles — one per cell — instead of a single flattened raster,
- * matching the original app's own documented behaviour for this technique.
- */
-export function extractMosaicCells(
-  canvas: HTMLCanvasElement,
-  size: number
-): { x: number; y: number; w: number; h: number; color: string }[] {
-  const ctx = canvas.getContext("2d")!;
-  const w = canvas.width, h = canvas.height;
-  const cells: { x: number; y: number; w: number; h: number; color: string }[] = [];
-  for (let y = 0; y < h; y += size) {
-    for (let x = 0; x < w; x += size) {
-      const cw = Math.min(size, w - x);
-      const ch = Math.min(size, h - y);
-      const cx = Math.min(w - 1, x + Math.floor(cw / 2));
-      const cy = Math.min(h - 1, y + Math.floor(ch / 2));
-      const px = ctx.getImageData(cx, cy, 1, 1).data;
-      const r = px[0], g = px[1], b = px[2], a = px[3];
-      if (a < 10) continue; // skip fully-transparent cells
-      const hex =
-        "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
-      cells.push({ x, y, w: cw, h: ch, color: hex });
+    const mask = sobelMask(ctx.getImageData(0, 0, W, H).data, W, H, 60);
+    ctx.fillStyle = p.outlineColor;
+    const width = p.outlineWidth;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (mask[y * W + x]) ctx.fillRect(x - width / 2, y - width / 2, width, width);
+      }
     }
   }
+
+  if (p.opacity < 100) {
+    const tmp = document.createElement("canvas");
+    tmp.width = W;
+    tmp.height = H;
+    tmp.getContext("2d")!.drawImage(canvas, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalAlpha = p.opacity / 100;
+    ctx.drawImage(tmp, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
   return cells;
 }
 

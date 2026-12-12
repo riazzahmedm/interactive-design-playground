@@ -126,7 +126,14 @@ export async function downloadPNG(
   scale = 2,
   filename = "design.png"
 ) {
-  const svgData = new XMLSerializer().serializeToString(svgEl);
+  // Export the artwork only: no grid, guides or selection outlines, and at true
+  // size regardless of how the canvas is currently zoomed or panned.
+  const copy = svgEl.cloneNode(true) as SVGSVGElement;
+  copy.querySelectorAll("[data-ui]").forEach((el) => el.remove());
+  copy.removeAttribute("style");
+  copy.setAttribute("width", String(canvas.width));
+  copy.setAttribute("height", String(canvas.height));
+  const svgData = new XMLSerializer().serializeToString(copy);
   const svgBlob = new Blob([svgData], {
     type: "image/svg+xml;charset=utf-8",
   });

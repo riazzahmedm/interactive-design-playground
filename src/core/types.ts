@@ -39,6 +39,8 @@ export interface NodeBase {
   visible: boolean;
   generator?: GeneratorMeta;
   parentId?: string | null;
+  /** Nodes sharing a groupId are selected, moved and aligned as one. */
+  groupId?: string;
 }
 
 export type NodeType =

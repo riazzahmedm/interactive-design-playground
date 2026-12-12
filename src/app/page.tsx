@@ -1,5 +1,7 @@
 import Link from "next/link";
 import Reveal from "@/components/layout/Reveal";
+import RuleMachine from "@/components/home/RuleMachine";
+import ToolCard from "@/components/home/ToolCard";
 import { TOOLS } from "@/lib/tools";
 
 const MARQUEE_ITEMS = [
@@ -22,15 +24,8 @@ const PRINCIPLES = [
   "No generative AI — you are the creator",
 ];
 
-const ICON_GRADIENTS: Record<string, string> = {
-  image: "linear-gradient(135deg,var(--accent-dark),var(--onyx))",
-  typography: "linear-gradient(135deg,var(--graphite),var(--onyx))",
-  geometric: "linear-gradient(135deg,var(--sage),var(--accent))",
-  grid: "linear-gradient(135deg,var(--accent),var(--accent-dark))",
-  effects: "linear-gradient(135deg,var(--eucalyptus),var(--accent-dark))",
-  colour: "linear-gradient(135deg,var(--accent-dark),var(--sage))",
-  td: "linear-gradient(135deg,var(--onyx),var(--accent))",
-};
+// Words of the headline, each rising in turn.
+const word = (i: number) => ({ animationDelay: `${0.12 + i * 0.07}s` });
 
 export default function HomePage() {
   return (
@@ -38,64 +33,51 @@ export default function HomePage() {
       {/* ── Hero ── */}
       <section className="home-hero">
         <div className="home-grid-bg" />
-        <div className="home-shapes" aria-hidden="true">
-          <svg className="shape-float-1" width="70" height="70" viewBox="0 0 70 70">
-            <circle cx="35" cy="35" r="31" fill="none" stroke="var(--accent)" strokeWidth={2} />
-          </svg>
-          <svg className="shape-float-2" width="54" height="54" viewBox="0 0 54 54">
-            <rect x="5" y="5" width="44" height="44" rx="10" fill="none" stroke="var(--sage)" strokeWidth={2} transform="rotate(12 27 27)" />
-          </svg>
-          <svg className="shape-float-3" width="58" height="58" viewBox="0 0 58 58">
-            <polygon points="29,4 54,50 4,50" fill="none" stroke="var(--eucalyptus)" strokeWidth={2} />
-          </svg>
-          <svg className="shape-float-4" width="44" height="44" viewBox="0 0 44 44">
-            <circle cx="22" cy="22" r="19" fill="none" stroke="var(--accent)" strokeWidth={2} strokeDasharray="4 6" />
-          </svg>
-        </div>
+        <div className="home-wordmark" aria-hidden="true">Aetherform</div>
 
-        <Reveal className="max-w-2xl mx-auto relative z-[1]">
-          <div className="inline-flex items-center gap-2 text-[11px] font-semibold tracking-[1.5px] uppercase text-text-primary bg-accent border border-text-primary px-3.5 py-1.5 rounded-full mb-5">
-            <span className="w-1.5 h-1.5 rounded-full bg-text-primary" />
-            Procedural Vector Studio
-          </div>
-          <h1 className="text-[46px] font-bold tracking-tight leading-[1.1] mb-4">
-            Design, <em className="not-italic bg-accent px-2">built</em> from rules
-            <br />
-            you can see and shape
-          </h1>
-          <p className="text-text-secondary max-w-xl mx-auto text-base leading-relaxed mb-7">
-            Construct typography, geometry, patterns, palettes and imagery entirely from
-            parametric controls — every result stays editable, exportable, and fully yours.
-          </p>
-          <div className="flex items-center justify-center gap-3 mb-10">
-            <Link
-              href="/tools/typography"
-              className="px-5 py-3 rounded-full bg-accent hover:bg-accent-hover text-sm font-semibold transition-colors"
-            >
-              Start Creating →
-            </Link>
-            <Link
-              href="/workspace"
-              className="px-5 py-3 rounded-full border border-surface-border hover:bg-surface-overlay text-sm font-semibold transition-colors"
-            >
-              Open Workspace
-            </Link>
-          </div>
-          <div className="flex items-center justify-center gap-10 text-center">
-            <div>
-              <div className="text-lg font-bold">8</div>
-              <div className="text-xs text-text-secondary">Creative Tools</div>
+        <div className="max-w-[1080px] mx-auto grid lg:grid-cols-[1.15fr_1fr] gap-12 items-center">
+          <div className="text-center lg:text-left">
+            <div className="rise inline-flex items-center gap-2 text-[11px] font-semibold tracking-[1.5px] uppercase bg-accent-soft border border-accent px-3.5 py-1.5 rounded-full mb-6">
+              <span className="live-dot" />
+              Procedural Vector Studio
             </div>
-            <div>
-              <div className="text-lg font-bold">SVG · PNG</div>
-              <div className="text-xs text-text-secondary">Export Formats</div>
+            <h1 className="text-[36px] sm:text-[54px] font-extrabold tracking-tight leading-[1.08] mb-5">
+              <span className="rise" style={word(0)}>Design,</span>{" "}
+              <span className="rise" style={word(1)}>
+                <em className="built not-italic">built</em>
+              </span>{" "}
+              <span className="rise" style={word(2)}>from</span>{" "}
+              <span className="rise" style={word(3)}>rules</span>{" "}
+              <span className="rise" style={word(4)}>you</span>{" "}
+              <span className="rise" style={word(5)}>can</span>{" "}
+              <span className="rise shimmer" style={word(6)}>see and shape</span>
+            </h1>
+            <p className="rise block text-text-secondary max-w-xl mx-auto lg:mx-0 text-base leading-relaxed mb-8" style={word(8)}>
+              Construct typography, geometry, patterns, palettes and imagery entirely from
+              parametric controls — every result stays editable, exportable, and fully yours.
+            </p>
+            <div className="rise flex flex-wrap items-center justify-center lg:justify-start gap-3 mb-10" style={word(9)}>
+              <Link href="/tools/typography" className="cta-glow px-6 py-3 rounded-full bg-accent hover:bg-accent-hover text-sm font-semibold transition-colors">
+                Start Creating →
+              </Link>
+              <Link href="/workspace" className="px-6 py-3 rounded-full border border-surface-border hover:bg-surface-overlay text-sm font-semibold transition-colors">
+                Open Workspace
+              </Link>
             </div>
-            <div>
-              <div className="text-lg font-bold">0%</div>
-              <div className="text-xs text-text-secondary">Generative AI</div>
+            <div className="rise flex items-center justify-center lg:justify-start gap-6 sm:gap-10" style={word(10)}>
+              {[["8", "Creative Tools"], ["SVG · PNG", "Export Formats"], ["0%", "Generative AI"]].map(([value, label]) => (
+                <div key={label}>
+                  <div className="text-lg font-bold">{value}</div>
+                  <div className="text-xs text-text-secondary">{label}</div>
+                </div>
+              ))}
             </div>
           </div>
-        </Reveal>
+
+          <div className="rise block w-full max-w-[440px] mx-auto" style={word(3)}>
+            <RuleMachine />
+          </div>
+        </div>
       </section>
 
       {/* ── Marquee ── */}
@@ -117,46 +99,12 @@ export default function HomePage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {TOOLS.map((tool, i) => (
-            <Reveal key={tool.id} delay={i * 0.04}>
-              <Link
-                href={tool.route}
-                className="group block h-full rounded-2xl border border-surface-border bg-surface-raised p-5 hover:border-accent/40 hover:-translate-y-0.5 transition-all"
-              >
-                <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-lg mb-4 text-white"
-                  style={{ background: ICON_GRADIENTS[tool.id] }}
-                >
-                  {tool.icon}
-                </div>
-                <h3 className="text-[15px] font-semibold mb-1 tracking-tight">{tool.name}</h3>
-                <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                  {tool.description}
-                </p>
-                <span className="text-xs text-accent opacity-0 group-hover:opacity-100 transition-opacity">
-                  Open →
-                </span>
-              </Link>
+            <Reveal key={tool.id} delay={i * 0.05}>
+              <ToolCard href={tool.route} name={tool.name} description={tool.description} kind={tool.id} />
             </Reveal>
           ))}
-          <Reveal delay={TOOLS.length * 0.04}>
-            <Link
-              href="/workspace"
-              className="group block h-full rounded-2xl border border-surface-border bg-surface-raised p-5 hover:border-accent/40 hover:-translate-y-0.5 transition-all"
-            >
-              <div
-                className="w-11 h-11 rounded-xl flex items-center justify-center text-lg mb-4 text-white"
-                style={{ background: "linear-gradient(135deg,var(--accent),var(--eucalyptus))" }}
-              >
-                ▦
-              </div>
-              <h3 className="text-[15px] font-semibold mb-1 tracking-tight">Vector Workspace</h3>
-              <p className="text-xs text-text-secondary leading-relaxed mb-3">
-                Combine everything in one editable canvas
-              </p>
-              <span className="text-xs text-accent opacity-0 group-hover:opacity-100 transition-opacity">
-                Open →
-              </span>
-            </Link>
+          <Reveal delay={TOOLS.length * 0.05}>
+            <ToolCard href="/workspace" name="Vector Workspace" description="Combine everything in one editable canvas" kind="workspace" />
           </Reveal>
         </div>
       </section>
@@ -166,6 +114,9 @@ export default function HomePage() {
         <div className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-6">
           How It Works
         </div>
+        <Reveal className="pipeline">
+          <span />
+        </Reveal>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {[
             ["01", "Play", "Experiment with typography, shapes, images, geometry and effects."],
@@ -190,15 +141,15 @@ export default function HomePage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {PRINCIPLES.map((p, i) => (
-            <Reveal key={p} delay={i * 0.04} className="text-sm text-text-secondary">
-              {p}
+            <Reveal key={p} delay={i * 0.04}>
+              <div className="principle">{p}</div>
             </Reveal>
           ))}
         </div>
       </section>
 
       {/* ── CTA ── */}
-      <Reveal className="text-center max-w-xl mx-auto px-6 py-20">
+      <Reveal className="cta-panel text-center max-w-[760px] mx-4 sm:mx-auto px-6 py-16 mb-16">
         <h2 className="text-2xl font-bold mb-3">Everything connects in one workspace</h2>
         <p className="text-text-secondary mb-6">
           Send any creation from any tool into the Vector Workspace, and keep refining it there.
@@ -212,7 +163,7 @@ export default function HomePage() {
       </Reveal>
 
       <footer className="text-center text-xs text-text-secondary py-8 border-t border-surface-border">
-        Interactive Design Playground · Parametric by design · Pure editable vector
+        Aetherform · Parametric by design · Pure editable vector
       </footer>
     </div>
   );

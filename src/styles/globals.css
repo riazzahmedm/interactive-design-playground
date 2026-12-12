@@ -79,6 +79,12 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+/* Bigger slider handles for fingers */
+@media (pointer: coarse) {
+  input[type="range"]::-webkit-slider-thumb { width: 22px; height: 22px; }
+  input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; }
+}
+
 /* Number input */
 input[type="number"] { -moz-appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button,
@@ -88,32 +94,123 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; }
 .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.16,1,.3,1), transform .7s cubic-bezier(.16,1,.3,1); }
 .reveal.in { opacity: 1; transform: translateY(0); }
 
-.home-hero { position: relative; text-align: center; padding: 124px 24px 64px; overflow: hidden; isolation: isolate; }
+.home-hero { --name-size: clamp(46px, 9.5vw, 150px); position: relative; padding: calc(var(--name-size) + 32px) 24px 72px; overflow: hidden; isolation: isolate; }
+@media (max-width: 639px) { .home-hero { padding: calc(var(--name-size) + 36px) 20px 48px; } }
+/* The name, huge and outlined, with light sweeping through it. */
+.home-wordmark {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: -1;
+  font-size: var(--name-size); font-weight: 800; letter-spacing: -.03em; line-height: 1; text-transform: uppercase; white-space: nowrap;
+  user-select: none; pointer-events: none; color: transparent; -webkit-text-stroke: 1px rgba(255,255,255,.11);
+  background: linear-gradient(100deg, transparent 40%, rgba(122,22,255,.55) 47%, rgba(0,229,255,.45) 53%, transparent 60%);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text;
+  animation: shimmer 9s linear infinite;
+}
 .home-grid-bg {
   position: absolute; inset: 0; z-index: -2;
   background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
   background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 28%, #000 8%, transparent 72%);
-  mask-image: radial-gradient(ellipse 60% 55% at 50% 28%, #000 8%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 65% at 50% 40%, #000 8%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 65% at 50% 40%, #000 8%, transparent 75%);
   opacity: .6;
+  animation: gridDrift 24s linear infinite;
 }
+@keyframes gridDrift { to { background-position: 44px 44px; } }
 .home-hero::before {
   content: ''; position: absolute; inset: -25% -10%; z-index: -3;
-  background: radial-gradient(circle at 22% 22%, rgba(122,22,255,.20), transparent 42%),
-              radial-gradient(circle at 80% 14%, rgba(0,229,255,.14), transparent 40%),
-              radial-gradient(circle at 56% 92%, rgba(0,255,157,.12), transparent 42%);
+  background: radial-gradient(circle at 22% 22%, rgba(122,22,255,.22), transparent 42%),
+              radial-gradient(circle at 80% 30%, rgba(0,229,255,.14), transparent 40%),
+              radial-gradient(circle at 56% 92%, rgba(0,255,157,.10), transparent 42%);
   animation: auraShift 20s ease-in-out infinite alternate;
 }
-@keyframes auraShift { 0% { transform: translate3d(0,0,0) scale(1); } 100% { transform: translate3d(-2.5%,2.5%,0) scale(1.08); } }
+@keyframes auraShift { to { transform: translate3d(-2.5%,2.5%,0) scale(1.08); } }
 
-.home-shapes { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-.home-shapes svg { position: absolute; opacity: .5; }
-.shape-float-1 { top: 14%; left: 7%; animation: floatA 9s ease-in-out infinite; }
-.shape-float-2 { top: 18%; right: 9%; animation: floatB 11s ease-in-out infinite; }
-.shape-float-3 { bottom: 12%; left: 11%; animation: floatA 13s ease-in-out infinite reverse; }
-.shape-float-4 { bottom: 16%; right: 13%; animation: floatB 10s ease-in-out infinite reverse; }
-@keyframes floatA { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-16px) rotate(8deg); } }
-@keyframes floatB { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(14px) rotate(-10deg); } }
+/* Entrance. The hidden state lives only in the keyframes, so content still shows when motion is off. */
+.rise { display: inline-block; animation: rise .8s cubic-bezier(.16,1,.3,1) backwards; }
+.rise.block { display: block; }
+.rise.flex { display: flex; }
+.rise.inline-flex { display: inline-flex; }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); filter: blur(6px); } }
+
+/* "built" sits inside an editor selection box that assembles itself. */
+.built { position: relative; display: inline-block; padding: 0 .16em; }
+.built::before { content: ''; position: absolute; inset: 0; background: var(--accent); transform-origin: left; animation: wipe .7s .7s cubic-bezier(.16,1,.3,1) backwards; z-index: -1; }
+.built::after {
+  content: ''; position: absolute; inset: -5px; border: 1px solid var(--sage);
+  background:
+    linear-gradient(var(--text), var(--text)) left top, linear-gradient(var(--text), var(--text)) right top,
+    linear-gradient(var(--text), var(--text)) left bottom, linear-gradient(var(--text), var(--text)) right bottom;
+  background-size: 7px 7px; background-repeat: no-repeat;
+  animation: snap .5s 1.3s cubic-bezier(.16,1,.3,1) backwards;
+}
+@keyframes wipe { from { transform: scaleX(0); } }
+@keyframes snap { from { opacity: 0; transform: scale(1.35); } }
+
+.rise.shimmer {
+  background: linear-gradient(100deg, var(--text) 20%, var(--sage) 38%, var(--eucalyptus) 50%, var(--text) 68%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: rise .8s cubic-bezier(.16,1,.3,1) backwards, shimmer 7s linear infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--eucalyptus); animation: ping 2s ease-out infinite; }
+@keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(0,255,157,.6); } 100% { box-shadow: 0 0 0 9px rgba(0,255,157,0); } }
+.cta-glow { animation: glow 3s ease-in-out infinite; }
+@keyframes glow { 50% { box-shadow: 0 0 34px rgba(122,22,255,.75); } }
+
+/* Hero artwork */
+.machine { padding: 16px; border-radius: 22px; border: 1px solid var(--border); background: rgba(18,15,30,.72); backdrop-filter: blur(10px); box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.machine-stage { position: relative; aspect-ratio: 1; padding: 10px; border: 1px dashed rgba(0,229,255,.3); }
+.machine-handle { position: absolute; width: 7px; height: 7px; background: var(--text); margin: -4px; }
+
+/* Tool cards: a spotlight follows the cursor. */
+.tool-card { position: relative; display: block; height: 100%; padding: 14px; border-radius: 18px; border: 1px solid var(--border); background: var(--raised); overflow: hidden; transition: transform .25s, border-color .25s; }
+.tool-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(220px circle at var(--mx,50%) var(--my,0), rgba(122,22,255,.22), transparent 65%); }
+.tool-card:hover { transform: translateY(-4px); border-color: var(--accent); }
+.tool-card:hover::after { opacity: 1; }
+
+.pv-pixel { fill: var(--accent); animation: pixel 2.8s ease-in-out infinite; }
+@keyframes pixel { 50% { fill: var(--sage); opacity: .35; } }
+.pv-type { fill: var(--text); transform-origin: 80px 40px; animation: typeWarp 4s ease-in-out infinite; }
+@keyframes typeWarp { 33% { transform: skewX(-14deg); letter-spacing: 8px; } 66% { transform: scaleY(1.3); letter-spacing: -2px; } }
+.pv-spin, .pv-spin-back, .pv-breathe { transform-origin: 80px 44px; }
+.pv-spin { transform-origin: 80px 40px; animation: spin 9s linear infinite; }
+.pv-spin-back { animation: spin 13s linear infinite reverse; }
+.pv-breathe { animation: breathe 3s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { transform: scale(1.5); opacity: .4; } }
+.pv-draw { stroke-dasharray: 1; animation: draw 4.5s ease-in-out infinite backwards; }
+@keyframes draw { 0% { stroke-dashoffset: 1; } 35%, 75% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+.pv-depth { animation: depth 3.6s ease-in-out infinite; }
+@keyframes depth { 50% { transform: translate(calc(var(--depth) * 4px), calc(var(--depth) * 3px)); } }
+.pv-hue { animation: hue 10s linear infinite; }
+@keyframes hue { to { filter: hue-rotate(360deg); } }
+.pv-swatch { transform-box: fill-box; transform-origin: center; animation: swatch 2.2s ease-in-out infinite; }
+@keyframes swatch { 50% { transform: scaleY(.45); } }
+.pv-drag { animation: drag 5s ease-in-out infinite; }
+@keyframes drag { 33% { transform: translate(-30px, 6px); } 66% { transform: translate(30px, -6px); } }
+.pv-cube-scene { height: 100%; display: flex; align-items: center; justify-content: center; perspective: 300px; }
+.pv-cube { position: relative; width: 40px; height: 40px; transform-style: preserve-3d; transform: rotateX(-24deg) rotateY(35deg); animation: cube 8s linear infinite; }
+@keyframes cube { from { transform: rotateX(-24deg) rotateY(0); } to { transform: rotateX(-24deg) rotateY(360deg); } }
+.pv-face { position: absolute; inset: 0; border: 1px solid var(--sage); background: rgba(122,22,255,.22); }
+.pv-face-front { transform: translateZ(20px); }
+.pv-face-back { transform: rotateY(180deg) translateZ(20px); }
+.pv-face-left { transform: rotateY(-90deg) translateZ(20px); }
+.pv-face-right { transform: rotateY(90deg) translateZ(20px); }
+.pv-face-top { transform: rotateX(90deg) translateZ(20px); }
+.pv-face-bottom { transform: rotateX(-90deg) translateZ(20px); }
+
+/* How it works: the line fills once scrolled into view. */
+.pipeline { height: 2px; background: var(--border); margin-bottom: 28px; }
+.pipeline span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--sage), var(--eucalyptus)); transform: scaleX(0); transform-origin: left; transition: transform 1.6s .2s cubic-bezier(.65,0,.35,1); }
+.pipeline.in span { transform: scaleX(1); }
+
+.principle { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; font-size: 14px; color: var(--text2); transition: color .25s, border-color .25s, transform .25s, background .25s; }
+.principle:hover { color: var(--text); border-color: var(--accent); background: var(--accent-soft); transform: translateX(6px); }
+
+/* Closing panel with a light travelling round its edge. */
+.cta-panel { position: relative; border-radius: 24px; isolation: isolate; overflow: hidden; padding-inline: 24px; }
+.cta-panel::before { content: ''; position: absolute; left: 50%; top: 50%; width: 1600px; height: 1600px; margin: -800px; z-index: -2; background: conic-gradient(from 0deg, transparent 0 70%, var(--accent), var(--sage), transparent 92%); animation: spin 7s linear infinite; }
+.cta-panel::after { content: ''; position: absolute; inset: 1px; border-radius: 23px; z-index: -1; background: var(--raised); }
 
 .marquee { overflow: hidden; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 14px 0; }
 .marquee-track { display: flex; width: max-content; animation: marquee 32s linear infinite; }

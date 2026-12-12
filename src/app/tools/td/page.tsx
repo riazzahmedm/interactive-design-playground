@@ -6,6 +6,7 @@ import Slider from "@/components/ui/Slider";
 import ColorPicker from "@/components/ui/ColorPicker";
 import Select from "@/components/ui/Select";
 import { useDesignStore } from "@/core/store";
+import { generateId } from "@/core/identity";
 import {
   createTD3DScene,
   applyTD3DParams,
@@ -134,6 +135,34 @@ export default function TD3DPage() {
       a.click();
       URL.revokeObjectURL(url);
     }, "image/png");
+  };
+
+  // Places a snapshot of the current view on the artboard as an image,
+  // scaled down if needed to fit and centred.
+  const handleSendToWorkspace = () => {
+    const s = sceneRef.current;
+    if (!s) return;
+    s.renderer.render(s.scene, s.camera);
+    const source = s.renderer.domElement;
+    const { canvas, addNode } = useDesignStore.getState();
+    const fit = Math.min(1, canvas.width / source.clientWidth, canvas.height / source.clientHeight);
+    const width = Math.round(source.clientWidth * fit);
+    const height = Math.round(source.clientHeight * fit);
+
+    addNode({
+      id: generateId(),
+      name: "3D Snapshot",
+      type: "image",
+      transform: [1, 0, 0, 1, (canvas.width - width) / 2, (canvas.height - height) / 2],
+      opacity: 1,
+      locked: false,
+      visible: true,
+      src: source.toDataURL("image/png"),
+      width,
+      height,
+      naturalWidth: source.width,
+      naturalHeight: source.height,
+    });
   };
 
   const controls = (
@@ -330,7 +359,13 @@ export default function TD3DPage() {
   );
 
   return (
-    <ToolLayout title="3D Visualiser" controls={controls} properties={properties} onExport={handleExportPNG}>
+    <ToolLayout
+      title="3D Visualiser"
+      controls={controls}
+      properties={properties}
+      onExport={handleExportPNG}
+      onSendToWorkspace={triangles > 0 && !webglError ? handleSendToWorkspace : undefined}
+    >
       <div className="w-full h-full relative" style={{ background: params.bgMode === "solid" ? params.bgColor : "#0a0a0a" }}>
         <div className="absolute top-3 left-3 z-10 flex gap-3 text-[11px] text-white/70 font-mono">
           <span>{info ? info : `${triangles} triangles`}</span>

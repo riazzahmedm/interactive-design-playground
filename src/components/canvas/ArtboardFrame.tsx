@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type WheelEvent } from "react";
 
 interface ArtboardFrameProps {
   /** Label shown above the artboard, e.g. "Artboard — Grid" */
@@ -43,7 +43,29 @@ export default function ArtboardFrame({
   className = "",
 }: ArtboardFrameProps) {
   const [zoom, setZoom] = useState(100);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  // Shrinks the artboard when the stage is smaller than it; 100% zoom means "fitted".
+  const [fit, setFit] = useState(1);
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const availableW = stage.clientWidth - 52; // ruler + side margins
+      const { paddingTop, paddingBottom } = getComputedStyle(stage);
+      // 60 covers the label and margins; padding covers the ruler and zoom bar.
+      const availableH = stage.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - 60;
+      if (availableW > 0 && availableH > 0) {
+        setFit(Math.min(1, availableW / width, availableH / height));
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [width, height]);
+
+  const scale = (fit * zoom) / 100;
 
   const setZoomClamped = (next: number) =>
     setZoom(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, next)));
@@ -90,18 +112,15 @@ export default function ArtboardFrame({
       </div>
 
       {/* Scrollable stage the artboard sits in */}
-      <div className="absolute inset-0 pl-5 pt-5 flex items-center justify-center overflow-auto">
-        <div
-          ref={wrapRef}
-          className="relative"
-          style={{ transform: `scale(${zoom / 100})`, transformOrigin: "center center" }}
-        >
+      <div ref={stageRef} className="absolute inset-0 pl-5 pt-5 pb-9 lg:pb-0 flex overflow-auto">
+        {/* Takes the scaled size, so a zoomed-in artboard can be scrolled to every edge */}
+        <div className="relative m-auto shrink-0" style={{ width: width * scale, height: height * scale }}>
           <div className="absolute -top-[22px] left-0 text-[10px] font-medium uppercase tracking-wide text-text-secondary whitespace-nowrap">
             {label}
           </div>
           <div
-            className="relative rounded border border-surface-border shadow-[0_0_0_1px_rgba(122,22,255,.08),0_8px_40px_rgba(0,0,0,.6),0_2px_8px_rgba(0,0,0,.4)] overflow-hidden"
-            style={{ width, height, background }}
+            className="absolute top-0 left-0 origin-top-left rounded border border-surface-border shadow-[0_0_0_1px_rgba(122,22,255,.08),0_8px_40px_rgba(0,0,0,.6),0_2px_8px_rgba(0,0,0,.4)] overflow-hidden"
+            style={{ width, height, background, transform: `scale(${scale})` }}
           >
             {children}
           </div>
@@ -109,7 +128,7 @@ export default function ArtboardFrame({
       </div>
 
       {/* Zoom bar */}
-      <div className="absolute bottom-4 right-4 flex items-center gap-0.5 bg-surface-raised border border-surface-border rounded-lg p-1 shadow-lg z-10">
+      <div className="absolute bottom-1.5 right-1.5 lg:bottom-4 lg:right-4 flex items-center gap-0.5 bg-surface-raised border border-surface-border rounded-lg p-1 shadow-lg z-10">
         <button
           onClick={() => setZoomClamped(zoom - 10)}
           className="w-7 h-7 flex items-center justify-center rounded text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors text-sm"

@@ -3,9 +3,9 @@ import "@/styles/globals.css";
 import Navbar from "@/components/layout/Navbar";
 
 export const metadata: Metadata = {
-  title: "Interactive Design Playground",
+  title: "Aetherform · Procedural Vector Studio",
   description:
-    "Interactive Design Playground with a full typography playground, image playground, geometric shapes, grid systems, visual effects, colour tools, a 3D visualiser and an editable vector workspace.",
+    "Aetherform, an interactive design playground with a full typography playground, image playground, geometric shapes, grid systems, visual effects, colour tools, a 3D visualiser and an editable vector workspace.",
 };
 
 export default function RootLayout({

@@ -1,13 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS, TOOLS } from "@/lib/tools";
 
+const mobileItem = (active: boolean) =>
+  `px-3 py-2.5 rounded-lg text-sm font-medium text-left ${
+    active ? "bg-accent-soft text-accent font-semibold" : "text-text-primary hover:bg-surface-overlay"
+  }`;
+
 export default function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const exploreActive = TOOLS.some((t) => pathname.startsWith(t.route));
@@ -17,15 +25,22 @@ export default function Navbar() {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
+      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
     }
     document.addEventListener("click", onDocClick);
     return () => document.removeEventListener("click", onDocClick);
   }, []);
 
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    setMenuOpen(false);
+    setToolsOpen(false);
+  }, [pathname]);
 
   return (
-    <nav className="shrink-0 h-[59px] bg-surface-raised border-b border-surface-border flex items-center gap-7 px-7">
+    <nav ref={navRef} className="relative shrink-0 h-[59px] bg-surface-raised border-b border-surface-border flex items-center gap-7 px-4 md:px-7">
       <Link
         href="/"
         className="font-bold text-[16px] tracking-tight flex items-center gap-2"
@@ -34,10 +49,10 @@ export default function Navbar() {
           className="w-5 h-5 rounded-md shrink-0"
           style={{ background: "linear-gradient(135deg,var(--accent),var(--accent-dark))" }}
         />
-        Design Playground
+        Aetherform
       </Link>
 
-      <div className="flex items-center gap-1 flex-wrap">
+      <div className="hidden md:flex items-center gap-1">
         <Link
           href="/"
           className={`text-[13px] font-medium px-3 py-1.5 rounded-lg transition-colors ${
@@ -105,6 +120,61 @@ export default function Navbar() {
           );
         })}
       </div>
+
+      <button
+        onClick={() => setMenuOpen((v) => !v)}
+        aria-label="Menu"
+        aria-expanded={menuOpen}
+        className="md:hidden ml-auto w-10 h-10 flex items-center justify-center rounded-lg text-xl text-text-primary hover:bg-surface-overlay"
+      >
+        {menuOpen ? "✕" : "☰"}
+      </button>
+
+      {menuOpen && (
+        <div className="md:hidden absolute top-full inset-x-0 z-50 max-h-[calc(100dvh-59px)] overflow-y-auto bg-surface-raised border-b border-surface-border shadow-2xl p-2 flex flex-col gap-0.5">
+          {NAV_ITEMS.map((item) => {
+            const active = item.route === "/" ? pathname === "/" : pathname.startsWith(item.route);
+            return (
+              <Fragment key={item.route}>
+                <Link href={item.route} onClick={() => setMenuOpen(false)} className={mobileItem(active)}>
+                  {item.label}
+                </Link>
+
+                {item.route === "/" && (
+                  <>
+                    <button
+                      // Stops the outside-click handler from seeing this tap.
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setToolsOpen((v) => !v);
+                      }}
+                      aria-expanded={toolsOpen}
+                      className={`${mobileItem(exploreActive)} flex items-center justify-between`}
+                    >
+                      Explore Tools
+                      <span className="text-[10px]">{toolsOpen ? "▴" : "▾"}</span>
+                    </button>
+                    {toolsOpen && (
+                      <div className="ml-3 pl-2 border-l border-surface-border flex flex-col gap-0.5">
+                        {TOOLS.map((t) => (
+                          <Link
+                            key={t.route}
+                            href={t.route}
+                            onClick={() => setMenuOpen(false)}
+                            className={mobileItem(pathname.startsWith(t.route))}
+                          >
+                            {t.icon} {t.name}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+      )}
     </nav>
   );
 }

@@ -37,9 +37,14 @@ const SIZE_PRESETS: { label: string; w: number; h: number }[] = [
 
 /** Deep-clones nodes with brand new ids, offsetting their position so a duplicate/paste is visibly distinct. */
 function cloneWithOffset(nodes: SceneNode[], dx: number, dy: number): SceneNode[] {
+  const groups = new Map<string, string>();
   return nodes.map((n) => {
     const clone = JSON.parse(JSON.stringify(n)) as SceneNode;
     clone.id = generateId();
+    if (clone.groupId) {
+      if (!groups.has(clone.groupId)) groups.set(clone.groupId, generateId());
+      clone.groupId = groups.get(clone.groupId);
+    }
     clone.transform = [...clone.transform];
     clone.transform[4] += dx;
     clone.transform[5] += dy;
@@ -67,13 +72,15 @@ function canvasBBox(svgEl: SVGSVGElement, id: string): { x: number; y: number; w
   };
 }
 
+const ZOOM_BUTTON =
+  "w-7 h-7 flex items-center justify-center rounded text-sm text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors";
+
 export default function WorkspacePage() {
   const {
     nodes,
     order,
     selectedIds,
     canvas,
-    select,
     selectMultiple,
     deselectAll,
     selectAll,
@@ -93,7 +100,9 @@ export default function WorkspacePage() {
   const [rightTab, setRightTab] = useState<"properties" | "text">("properties");
   const [sizeW, setSizeW] = useState(canvas.width);
   const [sizeH, setSizeH] = useState(canvas.height);
+  const [panel, setPanel] = useState<"left" | "right">("left");
   const clipboard = useRef<SceneNode[]>([]);
+  const [multiSelect, setMultiSelect] = useState(false);
 
   const visibleOrder = order.filter((id) => nodes[id]?.type !== "guide");
   const orderedNodes = order.map((id) => nodes[id]).filter(Boolean);
@@ -101,12 +110,12 @@ export default function WorkspacePage() {
   const selectedVisible = selectedIds.filter((id) => nodes[id]?.type !== "guide");
 
   const handleExportSVG = () => {
-    downloadSVG(orderedNodes, canvas, "design-playground.svg");
+    downloadSVG(orderedNodes, canvas, "aetherform.svg");
   };
 
   const handleExportPNG = async () => {
     const svgEl = document.querySelector(".workspace-canvas svg") as SVGSVGElement | null;
-    if (svgEl) await downloadPNG(svgEl, canvas, 2, "design-playground.png");
+    if (svgEl) await downloadPNG(svgEl, canvas, 2, "aetherform.png");
   };
 
   const handleDeleteSelected = () => {
@@ -158,59 +167,95 @@ export default function WorkspacePage() {
     }
   };
 
-  const handleAlign = (kind: "left" | "centerH" | "right" | "top" | "middleV" | "bottom") => {
+  // What Align and Distribute move: each group counts as a single item.
+  const units = Array.from(
+    selectedVisible.reduce((map, id) => {
+      const key = nodes[id].groupId ?? id;
+      return map.set(key, [...(map.get(key) ?? []), id]);
+    }, new Map<string, string[]>()).values()
+  );
+
+  const unitBoxes = () => {
     const svgEl = document.querySelector(".workspace-canvas svg") as SVGSVGElement | null;
-    if (!svgEl || selectedVisible.length < 2) return;
-    const boxes = selectedVisible
-      .map((id) => ({ id, box: canvasBBox(svgEl, id) }))
-      .filter((b): b is { id: string; box: NonNullable<ReturnType<typeof canvasBBox>> } => !!b.box);
+    if (!svgEl) return [];
+    return units.flatMap((ids) => {
+      const boxes = ids.map((id) => canvasBBox(svgEl, id)).filter((b): b is NonNullable<typeof b> => !!b);
+      if (!boxes.length) return [];
+      const x = Math.min(...boxes.map((b) => b.x));
+      const y = Math.min(...boxes.map((b) => b.y));
+      const width = Math.max(...boxes.map((b) => b.x + b.width)) - x;
+      const height = Math.max(...boxes.map((b) => b.y + b.height)) - y;
+      return [{ ids, box: { x, y, width, height } }];
+    });
+  };
+
+  const moveUnit = (ids: string[], dx: number, dy: number) => {
+    for (const id of ids) {
+      const t = [...nodes[id].transform] as SceneNode["transform"];
+      t[4] += dx;
+      t[5] += dy;
+      updateNode(id, { transform: t });
+    }
+  };
+
+  const handleAlign = (kind: "left" | "centerH" | "right" | "top" | "middleV" | "bottom") => {
+    const boxes = unitBoxes();
     if (boxes.length < 2) return;
     const minX = Math.min(...boxes.map((b) => b.box.x));
     const maxRight = Math.max(...boxes.map((b) => b.box.x + b.box.width));
     const minY = Math.min(...boxes.map((b) => b.box.y));
     const maxBottom = Math.max(...boxes.map((b) => b.box.y + b.box.height));
-    const centerX = (minX + maxRight) / 2;
-    const centerY = (minY + maxBottom) / 2;
-    for (const { id, box } of boxes) {
-      const n = nodes[id];
-      if (!n) continue;
-      const t = [...n.transform] as typeof n.transform;
-      if (kind === "left") t[4] += minX - box.x;
-      else if (kind === "right") t[4] += maxRight - (box.x + box.width);
-      else if (kind === "centerH") t[4] += centerX - (box.x + box.width / 2);
-      else if (kind === "top") t[5] += minY - box.y;
-      else if (kind === "bottom") t[5] += maxBottom - (box.y + box.height);
-      else if (kind === "middleV") t[5] += centerY - (box.y + box.height / 2);
-      updateNode(id, { transform: t });
+    for (const { ids, box } of boxes) {
+      let dx = 0, dy = 0;
+      if (kind === "left") dx = minX - box.x;
+      else if (kind === "right") dx = maxRight - (box.x + box.width);
+      else if (kind === "centerH") dx = (minX + maxRight) / 2 - (box.x + box.width / 2);
+      else if (kind === "top") dy = minY - box.y;
+      else if (kind === "bottom") dy = maxBottom - (box.y + box.height);
+      else dy = (minY + maxBottom) / 2 - (box.y + box.height / 2);
+      moveUnit(ids, dx, dy);
     }
   };
 
+  // Spaces the centres evenly; the two outermost items stay where they are.
   const handleDistribute = (axis: "h" | "v") => {
-    const svgEl = document.querySelector(".workspace-canvas svg") as SVGSVGElement | null;
-    if (!svgEl || selectedVisible.length < 3) return;
-    const boxes = selectedVisible
-      .map((id) => ({ id, box: canvasBBox(svgEl, id) }))
-      .filter((b): b is { id: string; box: NonNullable<ReturnType<typeof canvasBBox>> } => !!b.box);
+    const boxes = unitBoxes();
     if (boxes.length < 3) return;
-    const sorted = [...boxes].sort((a, b) =>
-      axis === "h" ? a.box.x + a.box.width / 2 - (b.box.x + b.box.width / 2) : a.box.y + a.box.height / 2 - (b.box.y + b.box.height / 2)
-    );
-    const first = sorted[0], last = sorted[sorted.length - 1];
-    const firstCenter = axis === "h" ? first.box.x + first.box.width / 2 : first.box.y + first.box.height / 2;
-    const lastCenter = axis === "h" ? last.box.x + last.box.width / 2 : last.box.y + last.box.height / 2;
-    const step = (lastCenter - firstCenter) / (sorted.length - 1);
-    sorted.forEach((entry, i) => {
-      if (i === 0 || i === sorted.length - 1) return;
-      const targetCenter = firstCenter + step * i;
-      const curCenter = axis === "h" ? entry.box.x + entry.box.width / 2 : entry.box.y + entry.box.height / 2;
-      const n = nodes[entry.id];
-      if (!n) return;
-      const t = [...n.transform] as typeof n.transform;
-      if (axis === "h") t[4] += targetCenter - curCenter;
-      else t[5] += targetCenter - curCenter;
-      updateNode(entry.id, { transform: t });
+    const centre = ({ box }: (typeof boxes)[number]) =>
+      axis === "h" ? box.x + box.width / 2 : box.y + box.height / 2;
+    const sorted = [...boxes].sort((a, b) => centre(a) - centre(b));
+    const first = centre(sorted[0]);
+    const step = (centre(sorted[sorted.length - 1]) - first) / (sorted.length - 1);
+    sorted.slice(1, -1).forEach((unit, i) => {
+      const delta = first + step * (i + 1) - centre(unit);
+      moveUnit(unit.ids, axis === "h" ? delta : 0, axis === "v" ? delta : 0);
     });
   };
+
+  const handleGroup = () => {
+    const groupId = generateId();
+    selectedVisible.forEach((id) => updateNode(id, { groupId }));
+  };
+
+  // Deselects too, otherwise the items stay highlighted and still drag together.
+  const handleUngroup = () => {
+    selectedVisible.forEach((id) => updateNode(id, { groupId: undefined }));
+    deselectAll();
+  };
+
+  // Picking any member of a group picks the whole group.
+  const pick = (id: string, additive: boolean) => {
+    const groupId = nodes[id]?.groupId;
+    const members = groupId ? order.filter((x) => nodes[x]?.groupId === groupId) : [id];
+    if (!additive) return selectMultiple(members);
+    const allSelected = members.every((x) => selectedIds.includes(x));
+    const others = selectedIds.filter((x) => !members.includes(x));
+    selectMultiple(allSelected ? others : [...others, ...members]);
+  };
+
+  const groupNumbers = Array.from(new Set(orderedNodes.map((n) => n.groupId).filter(Boolean)));
+
+  const stepZoom = (delta: number) => setCanvas({ zoom: Math.max(0.25, Math.min(4, canvas.zoom + delta)) });
 
   const handleApplySize = () => setCanvas({ width: sizeW, height: sizeH });
   const handlePreset = (w: number, h: number) => {
@@ -251,57 +296,92 @@ export default function WorkspacePage() {
   return (
     <div className="h-full flex flex-col">
       {/* Toolbar */}
-      <div className="flex items-center justify-between px-4 py-2 border-b border-surface-border bg-surface-raised shrink-0 flex-wrap gap-y-1">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={undo} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors" title="Undo">
+      <div className="flex items-center lg:justify-between gap-2 px-3 lg:px-4 py-2 border-b border-surface-border bg-surface-raised shrink-0 overflow-x-auto whitespace-nowrap lg:overflow-hidden">
+        <div className="flex items-center gap-2 shrink-0 lg:shrink lg:min-w-0 lg:overflow-x-auto">
+          <button onClick={undo} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors" title="Undo">
             ↩ Undo
           </button>
-          <button onClick={redo} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors" title="Redo">
+          <button onClick={redo} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors" title="Redo">
             ↪ Redo
           </button>
           <div className="w-px h-5 bg-surface-border mx-1" />
-          <button onClick={handleDuplicate} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
+          <button onClick={handleDuplicate} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
             ⧉ Duplicate
           </button>
-          <button onClick={handleCopy} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
+          <button onClick={handleCopy} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
             Copy
           </button>
-          <button onClick={handlePaste} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
+          <button onClick={handlePaste} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
             Paste
           </button>
           <div className="w-px h-5 bg-surface-border mx-1" />
-          <button onClick={handleSelectAll} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
+          <button
+            onClick={() => setMultiSelect((v) => !v)}
+            aria-pressed={multiSelect}
+            title="Select several items by clicking each one (or hold Shift)"
+            className={`px-2.5 py-1.5 text-xs rounded-md transition-colors ${
+              multiSelect ? "bg-accent text-white" : "bg-surface-overlay hover:bg-surface-border"
+            }`}
+          >
+            Multi-select
+          </button>
+          <button onClick={handleGroup} disabled={units.length < 2} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors disabled:opacity-40">
+            Group
+          </button>
+          <button onClick={handleUngroup} disabled={!selectedVisible.some((id) => nodes[id]?.groupId)} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors disabled:opacity-40">
+            Ungroup
+          </button>
+          <button onClick={handleSelectAll} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
             Select All
           </button>
           <button
             onClick={handleDeleteSelected}
             disabled={selectedIds.length === 0}
-            className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-red-900/30 transition-colors disabled:opacity-40"
+            className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-red-900/30 transition-colors disabled:opacity-40"
           >
             🗑 Delete
           </button>
-          <button onClick={clearAll} className="px-3 py-1.5 text-sm rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
+          <button onClick={clearAll} className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-surface-border transition-colors">
             Clear All
           </button>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs text-text-secondary">
             {visibleOrder.length} element{visibleOrder.length !== 1 ? "s" : ""}
             {selectedIds.length > 0 && ` · ${selectedIds.length} selected`}
           </span>
           <div className="w-px h-5 bg-surface-border mx-1" />
-          <button onClick={handleExportSVG} className="px-3 py-1.5 text-sm rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
+          <button onClick={handleExportSVG} className="px-2.5 py-1.5 text-xs rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
             Export SVG
           </button>
-          <button onClick={handleExportPNG} className="px-3 py-1.5 text-sm rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
+          <button onClick={handleExportPNG} className="px-2.5 py-1.5 text-xs rounded-md bg-accent/20 text-accent hover:bg-accent/30 transition-colors">
             Export PNG
           </button>
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 flex">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        {/* Panel switcher for narrow screens */}
+        <div className="order-2 lg:hidden flex shrink-0 bg-surface-raised border-y border-surface-border">
+          {([["left", "Canvas & Layers"], ["right", "Properties"]] as const).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setPanel(id)}
+              className={`flex-1 py-2.5 text-xs font-medium border-b-2 ${
+                panel === id ? "text-text-primary border-accent" : "text-text-secondary border-transparent"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Left panel: Canvas / Arrange + Layers */}
-        <aside className="w-64 bg-surface-raised border-r border-surface-border overflow-y-auto shrink-0 flex flex-col">
+        <aside
+          className={`order-3 lg:order-1 flex-1 lg:flex-none min-h-0 w-full lg:w-64 bg-surface-raised lg:border-r border-surface-border overflow-y-auto lg:overflow-hidden lg:shrink-0 flex-col ${
+            panel === "left" ? "flex" : "hidden lg:flex"
+          }`}
+        >
           <div className="flex border-b border-surface-border shrink-0">
             {(["canvas", "arrange"] as const).map((t) => (
               <button
@@ -316,6 +396,7 @@ export default function WorkspacePage() {
             ))}
           </div>
 
+          <div className="shrink-0 lg:shrink lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
           {leftTab === "canvas" && (
             <div className="p-3 space-y-4">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary">Dimensions</div>
@@ -384,29 +465,32 @@ export default function WorkspacePage() {
 
               <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary pt-2 border-t border-surface-border">Align Selection</div>
               <div className="grid grid-cols-3 gap-1.5">
-                <button onClick={() => handleAlign("left")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊢ Left</button>
-                <button onClick={() => handleAlign("centerH")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">↔ Center</button>
-                <button onClick={() => handleAlign("right")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊣ Right</button>
-                <button onClick={() => handleAlign("top")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊤ Top</button>
-                <button onClick={() => handleAlign("middleV")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">↕ Middle</button>
-                <button onClick={() => handleAlign("bottom")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊥ Bottom</button>
+                <button onClick={() => handleAlign("left")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊢ Left</button>
+                <button onClick={() => handleAlign("centerH")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">↔ Center</button>
+                <button onClick={() => handleAlign("right")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊣ Right</button>
+                <button onClick={() => handleAlign("top")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊤ Top</button>
+                <button onClick={() => handleAlign("middleV")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">↕ Middle</button>
+                <button onClick={() => handleAlign("bottom")} disabled={units.length < 2} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">⊥ Bottom</button>
               </div>
 
               <div className="text-[11px] font-semibold uppercase tracking-wider text-text-secondary pt-2 border-t border-surface-border">Distribute</div>
               <div className="grid grid-cols-2 gap-1.5">
-                <button onClick={() => handleDistribute("h")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">Horizontal</button>
-                <button onClick={() => handleDistribute("v")} className="px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">Vertical</button>
+                <button onClick={() => handleDistribute("h")} disabled={units.length < 3} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">Horizontal</button>
+                <button onClick={() => handleDistribute("v")} disabled={units.length < 3} className="disabled:opacity-40 px-2 py-1.5 text-[11px] rounded border border-surface-border bg-surface-overlay text-text-secondary hover:bg-surface-border">Vertical</button>
               </div>
               <p className="text-[10px] text-text-secondary leading-relaxed">
-                Align needs 2+ selected elements; Distribute needs 3+.
+                Shift-click items (or turn on Multi-select) to pick several. Align needs 2+; Distribute needs 3+.
               </p>
             </div>
           )}
 
-          <div className="border-t border-surface-border px-4 py-3">
+          </div>
+
+          <div className="shrink-0 lg:h-[38%] lg:min-h-[150px] lg:flex lg:flex-col">
+          <div className="shrink-0 border-t border-surface-border px-4 py-3">
             <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">Layers</h3>
           </div>
-          <div className="p-2 space-y-1 overflow-y-auto">
+          <div className="p-2 space-y-1 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
             {visibleOrder.length === 0 && (
               <p className="text-xs text-text-secondary px-2 py-2">
                 Nothing here yet — use any tool and &quot;Send to Workspace&quot;.
@@ -419,12 +503,15 @@ export default function WorkspacePage() {
               return (
                 <div
                   key={id}
-                  onClick={() => select(id)}
+                  onClick={(e) => pick(id, multiSelect || e.shiftKey || e.ctrlKey || e.metaKey)}
                   className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs cursor-pointer ${
                     active ? "bg-accent/20 text-text-primary" : "text-text-secondary hover:bg-surface-overlay"
                   }`}
                 >
-                  <span className="truncate">{nodeLabel(n)}</span>
+                  <span className="truncate">
+                    {nodeLabel(n)}
+                    {n.groupId && <span className="ml-1.5 text-[10px] text-accent-hover">group {groupNumbers.indexOf(n.groupId) + 1}</span>}
+                  </span>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -438,13 +525,14 @@ export default function WorkspacePage() {
               );
             })}
           </div>
+          </div>
         </aside>
 
         {/* Canvas */}
-        <main className="flex-1 workspace-canvas bg-surface overflow-hidden relative">
+        <main className="order-1 lg:order-2 h-[50%] lg:h-auto shrink-0 lg:shrink lg:flex-1 min-w-0 min-h-0 workspace-canvas bg-surface overflow-hidden relative">
           {orderedNodes.length === 0 ? (
             <div className="w-full h-full flex items-center justify-center text-text-secondary">
-              <div className="text-center">
+              <div className="text-center px-6">
                 <p className="text-lg mb-2">Workspace is empty</p>
                 <p className="text-sm">
                   Use the tools to create elements, then &quot;Send to Workspace&quot; to add them here.
@@ -453,10 +541,12 @@ export default function WorkspacePage() {
             </div>
           ) : (
             <SVGCanvas
+              fitToContainer
               nodes={orderedNodes}
               canvas={canvas}
               selectedIds={selectedIds}
-              onSelect={select}
+              onSelect={pick}
+              multiSelect={multiSelect}
               onDeselect={deselectAll}
               onPanZoom={(patch) => setCanvas(patch)}
               onNodeMove={handleNodeMove}
@@ -464,10 +554,31 @@ export default function WorkspacePage() {
               onRemoveGuide={removeNode}
             />
           )}
+          {orderedNodes.length > 0 && (
+            <div className="absolute bottom-1.5 right-1.5 lg:bottom-4 lg:right-4 flex items-center gap-0.5 bg-surface-raised border border-surface-border rounded-lg p-1 shadow-lg z-30">
+              <button onClick={() => stepZoom(-0.1)} aria-label="Zoom out" className={ZOOM_BUTTON}>
+                −
+              </button>
+              <span className="min-w-9 text-center text-[11px] font-mono font-semibold text-text-secondary select-none">
+                {Math.round(canvas.zoom * 100)}%
+              </span>
+              <button onClick={() => stepZoom(0.1)} aria-label="Zoom in" className={ZOOM_BUTTON}>
+                +
+              </button>
+              <div className="w-px h-4 bg-surface-border mx-0.5" />
+              <button onClick={() => setCanvas({ zoom: 1, panX: 0, panY: 0 })} className={`${ZOOM_BUTTON} !w-auto px-2 !text-[11px]`}>
+                Fit
+              </button>
+            </div>
+          )}
         </main>
 
         {/* Properties panel */}
-        <aside className="w-72 bg-surface-raised border-l border-surface-border overflow-y-auto shrink-0">
+        <aside
+          className={`order-3 flex-1 lg:flex-none min-h-0 w-full lg:w-72 bg-surface-raised lg:border-l border-surface-border overflow-y-auto lg:shrink-0 ${
+            panel === "right" ? "block" : "hidden lg:block"
+          }`}
+        >
           <div className="flex border-b border-surface-border shrink-0">
             <button
               onClick={() => setRightTab("properties")}
