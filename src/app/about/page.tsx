@@ -4,7 +4,7 @@ export default function AboutPage() {
       <div className="max-w-3xl mx-auto px-6 py-16">
         <h1 className="text-3xl font-bold mb-4">About</h1>
         <p className="text-text-secondary leading-relaxed mb-6">
-          Aetherform is a browser-based procedural vector
+          Design Playground is a browser-based procedural vector
           design platform. Every visual element is generated from parametric
           rules — no generative AI is involved. You control the parameters,
           and the engines produce pure, editable vector output.

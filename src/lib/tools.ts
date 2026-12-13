@@ -44,6 +44,13 @@ export const TOOLS: ToolMeta[] = [
     icon: "◐",
   },
   {
+    id: "logo",
+    name: "Logo Construction",
+    description: "Find the geometry underneath a mark",
+    route: "/tools/logo",
+    icon: "◎",
+  },
+  {
     id: "td",
     name: "3D Visualiser",
     description: "Extrude and light your typography and shapes",

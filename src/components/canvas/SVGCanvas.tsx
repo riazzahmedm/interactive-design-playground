@@ -200,7 +200,7 @@ function renderNode(node: SceneNode): JSX.Element | null {
           y1={node.orientation === "horizontal" ? node.position : -10000}
           x2={node.orientation === "vertical" ? node.position : 10000}
           y2={node.orientation === "horizontal" ? node.position : 10000}
-          stroke="#6366f1"
+          style={{ stroke: "rgb(var(--c-selection))" }}
           strokeWidth={0.5}
           strokeDasharray="4 4"
           opacity={0.5}
@@ -490,7 +490,7 @@ export default function SVGCanvas({
               y={y - 4}
               width={width + 8}
               height={height + 8}
-              stroke="#9245FF"
+              style={{ stroke: "rgb(var(--c-selection))" }}
               strokeWidth={1}
               vectorEffect="non-scaling-stroke"
             />

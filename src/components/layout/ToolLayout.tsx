@@ -76,7 +76,7 @@ export default function ToolLayout({
                 onSendToWorkspace();
                 router.push("/workspace");
               }}
-              className="w-full py-2 px-3 bg-accent hover:bg-accent-hover text-white text-xs font-medium rounded transition-colors disabled:opacity-40 disabled:pointer-events-none"
+              className="w-full py-2 px-3 bg-accent hover:bg-accent-hover text-on-accent text-xs font-medium rounded transition-colors disabled:opacity-40 disabled:pointer-events-none"
             >
               Send to Workspace
             </button>

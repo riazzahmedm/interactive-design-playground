@@ -110,12 +110,12 @@ export default function WorkspacePage() {
   const selectedVisible = selectedIds.filter((id) => nodes[id]?.type !== "guide");
 
   const handleExportSVG = () => {
-    downloadSVG(orderedNodes, canvas, "aetherform.svg");
+    downloadSVG(orderedNodes, canvas, "design-playground.svg");
   };
 
   const handleExportPNG = async () => {
     const svgEl = document.querySelector(".workspace-canvas svg") as SVGSVGElement | null;
-    if (svgEl) await downloadPNG(svgEl, canvas, 2, "aetherform.png");
+    if (svgEl) await downloadPNG(svgEl, canvas, 2, "design-playground.png");
   };
 
   const handleDeleteSelected = () => {
@@ -320,7 +320,7 @@ export default function WorkspacePage() {
             aria-pressed={multiSelect}
             title="Select several items by clicking each one (or hold Shift)"
             className={`px-2.5 py-1.5 text-xs rounded-md transition-colors ${
-              multiSelect ? "bg-accent text-white" : "bg-surface-overlay hover:bg-surface-border"
+              multiSelect ? "bg-accent text-on-accent" : "bg-surface-overlay hover:bg-surface-border"
             }`}
           >
             Multi-select
@@ -337,7 +337,7 @@ export default function WorkspacePage() {
           <button
             onClick={handleDeleteSelected}
             disabled={selectedIds.length === 0}
-            className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-red-900/30 transition-colors disabled:opacity-40"
+            className="px-2.5 py-1.5 text-xs rounded-md bg-surface-overlay hover:bg-danger/15 transition-colors disabled:opacity-40"
           >
             🗑 Delete
           </button>
@@ -517,7 +517,7 @@ export default function WorkspacePage() {
                       e.stopPropagation();
                       removeNode(id);
                     }}
-                    className="text-text-secondary hover:text-red-400 ml-2 shrink-0"
+                    className="text-text-secondary hover:text-danger ml-2 shrink-0"
                   >
                     ✕
                   </button>

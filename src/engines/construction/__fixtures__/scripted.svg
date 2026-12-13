@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 200" width="200" height="200" onload="alert('x')">
+  <script>alert('script')</script>
+  <foreignObject x="0" y="0" width="50" height="50"><div xmlns="http://www.w3.org/1999/xhtml">hi</div></foreignObject>
+  <image href="https://example.com/x.png" width="10" height="10"/>
+  <a href="javascript:alert(1)"><circle cx="100" cy="100" r="60" fill="none" stroke="#000" onclick="alert('c')"/></a>
+</svg>

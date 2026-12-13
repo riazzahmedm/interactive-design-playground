@@ -144,7 +144,7 @@ export default function TypographyPage() {
           key={t}
           onClick={() => setTab(t)}
           className={`flex-1 py-1.5 text-xs rounded-md transition-colors capitalize ${
-            tab === t ? "bg-accent text-white" : "text-text-secondary hover:text-text-primary"
+            tab === t ? "bg-accent text-on-accent" : "text-text-secondary hover:text-text-primary"
           }`}
         >
           {t === "gridtype" ? "Grid Type" : t}
