@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
+import "@/design/theme.css";
 import "@/styles/globals.css";
 import Navbar from "@/components/layout/Navbar";
+import { BRAND } from "@/design/brand";
+import { fontVariables } from "@/design/fonts";
+import { noFlashScript } from "@/design/theme";
 
 export const metadata: Metadata = {
-  title: "Aetherform · Procedural Vector Studio",
-  description:
-    "Aetherform, an interactive design playground with a full typography playground, image playground, geometric shapes, grid systems, visual effects, colour tools, a 3D visualiser and an editable vector workspace.",
+  title: `${BRAND.name} · ${BRAND.tagline}`,
+  description: BRAND.description,
 };
 
 export default function RootLayout({
@@ -14,8 +17,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
+      </head>
+      <body className="antialiased font-sans">
         <div className="route-shell">
           <Navbar />
           <div className="route-content">{children}</div>

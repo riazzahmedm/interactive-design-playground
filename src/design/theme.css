@@ -1,0 +1,78 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   DESIGN TOKENS — the single source of truth.
+   Change a value here and it changes everywhere (Tailwind classes, plain
+   CSS, inline styles). Colours are stored as space-separated RGB channels
+   so Tailwind opacity modifiers (bg-accent/20) keep working.
+   Themes: :root = light, [data-theme="dark"] = dark. Add another theme by
+   adding another [data-theme="name"] block with the same variables.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* — Fonts: the faces themselves are loaded in src/design/fonts.ts — */
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
+  --font-sans: var(--font-bricolage), system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+
+  /* — Shape — */
+  --radius-unit: 2px;           /* 0px = fully square. Tailwind rounded-* scale is derived from it. */
+  --line-alpha: .2;             /* hairline strength */
+
+  /* — Light theme (paper + ink) — */
+  --c-surface: 239 235 227;     /* page */
+  --c-raised: 246 243 236;      /* panels, cards */
+  --c-overlay: 230 225 214;     /* hover, inputs */
+  --c-ink: 20 19 15;            /* hairlines, fills of ink */
+  --c-text: 20 19 15;
+  --c-text-2: 91 87 78;
+  --c-text-3: 120 115 104;
+  --c-accent: 191 48 17;        /* the one accent: selection, construction, primary action */
+  --c-accent-hover: 160 38 12;
+  --c-accent-muted: 120 30 12;
+  --c-on-accent: 255 255 255;
+  --c-ok: 47 107 58;
+  --c-danger: 176 32 32;
+  --c-selection: 255 107 69;    /* selection handles drawn over artboards (always dark) */
+  --shadow-pop: 0 12px 32px rgb(20 19 15 / .14);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --c-surface: 20 19 15;
+  --c-raised: 27 26 22;
+  --c-overlay: 38 36 30;
+  --c-ink: 239 235 227;
+  --c-text: 239 235 227;
+  --c-text-2: 168 162 146;
+  --c-text-3: 128 123 110;
+  --c-accent: 255 107 69;
+  --c-accent-hover: 255 134 99;
+  --c-accent-muted: 190 70 40;
+  --c-on-accent: 20 19 15;
+  --c-ok: 111 207 135;
+  --c-danger: 255 120 110;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / .5);
+  color-scheme: dark;
+}
+
+/* ── Derived + legacy aliases (plain-CSS consumers use these) ───────── */
+:root, [data-theme="dark"] {
+  --bg: rgb(var(--c-surface));
+  --raised: rgb(var(--c-raised));
+  --overlay: rgb(var(--c-overlay));
+  --border: rgb(var(--c-ink) / var(--line-alpha));
+  --text: rgb(var(--c-text));
+  --text2: rgb(var(--c-text-2));
+  --accent: rgb(var(--c-accent));
+  --accent-dark: rgb(var(--c-accent-muted));
+  --accent-soft: rgb(var(--c-accent) / .16);
+  --sage: rgb(var(--c-accent));       /* guide / construction colour = the accent */
+  --eucalyptus: rgb(var(--c-ok));
+  --graphite: rgb(var(--c-overlay));
+  --onyx: rgb(var(--c-surface));
+  --charcoal: rgb(var(--c-raised));
+  --font: var(--font-sans);
+  --mono: var(--font-mono);
+  --canvas-text: rgb(var(--c-text) / .65);
+  --canvas-text-strong: rgb(var(--c-text));
+  --canvas-bg: #ffffff;
+}

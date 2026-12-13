@@ -1,7 +1,7 @@
 const TOPICS = [
   {
     title: "Getting Started",
-    desc: "Learn the basics of Aetherform and how to create your first vector design.",
+    desc: "Learn the basics of Design Playground and how to create your first vector design.",
   },
   {
     title: "Typography Fundamentals",

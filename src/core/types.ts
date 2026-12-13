@@ -150,7 +150,8 @@ export type ToolId =
   | "grid"
   | "effects"
   | "colour"
-  | "td";
+  | "td"
+  | "logo";
 
 export interface ToolMeta {
   id: ToolId;

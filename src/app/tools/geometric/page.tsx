@@ -227,7 +227,7 @@ export default function GeometricPage() {
           key={t}
           onClick={() => setTab(t)}
           className={`flex-1 py-1.5 text-xs rounded-md transition-colors capitalize ${
-            tab === t ? "bg-accent text-white" : "text-text-secondary hover:text-text-primary"
+            tab === t ? "bg-accent text-on-accent" : "text-text-secondary hover:text-text-primary"
           }`}
         >
           {t}
@@ -313,7 +313,7 @@ export default function GeometricPage() {
             <button onClick={() => booleanOp("subtract")} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-surface-border">Subtract</button>
             <button onClick={() => booleanOp("intersect")} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-surface-border">Intersect</button>
           </div>
-          <button onClick={deleteSelected} className="w-full py-2 text-xs rounded bg-surface-overlay hover:bg-red-900/30">Delete Selected</button>
+          <button onClick={deleteSelected} className="w-full py-2 text-xs rounded bg-surface-overlay hover:bg-danger/15">Delete Selected</button>
         </div>
       );
     }
@@ -336,7 +336,7 @@ export default function GeometricPage() {
             value={selected.opacity}
             onChange={(v) => setObjects((prev) => prev.map((o) => (o.id === selected.id ? { ...o, opacity: v } : o)))}
           />
-          <button onClick={deleteSelected} className="w-full py-2 text-xs rounded bg-surface-overlay hover:bg-red-900/30">Delete</button>
+          <button onClick={deleteSelected} className="w-full py-2 text-xs rounded bg-surface-overlay hover:bg-danger/15">Delete</button>
         </div>
       );
     }
@@ -400,7 +400,7 @@ export default function GeometricPage() {
           <div className="grid grid-cols-3 gap-1.5">
             <button onClick={() => flipSelected("h")} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-surface-border">Flip H</button>
             <button onClick={() => flipSelected("v")} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-surface-border">Flip V</button>
-            <button onClick={deleteSelected} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-red-900/30">Delete</button>
+            <button onClick={deleteSelected} className="py-1.5 text-[11px] rounded bg-surface-overlay hover:bg-danger/15">Delete</button>
           </div>
         </div>
         <p className="text-[10px] text-text-secondary pt-1">Shift-click a second shape (canvas or layer) to Combine / Subtract / Intersect.</p>
@@ -433,7 +433,7 @@ export default function GeometricPage() {
                   e.stopPropagation();
                   deleteLayer(o.id);
                 }}
-                className="hover:text-red-400"
+                className="hover:text-danger"
               >
                 ✕
               </button>

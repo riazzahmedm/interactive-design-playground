@@ -135,7 +135,7 @@ export default function EffectsPage() {
             key={key}
             onClick={() => patch({ effect: key as FxEffect })}
             className={`px-2 py-1 text-[11px] rounded transition-colors ${
-              params.effect === key ? "bg-accent text-white" : "bg-surface-overlay text-text-secondary hover:text-text-primary"
+              params.effect === key ? "bg-accent text-on-accent" : "bg-surface-overlay text-text-secondary hover:text-text-primary"
             }`}
           >
             {label}

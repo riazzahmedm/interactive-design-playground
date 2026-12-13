@@ -315,7 +315,7 @@ export default function ImagePage() {
           PNG or JPG
         </p>
       </button>
-      {fileError && <p className="text-[11px] text-red-400">That file type isn&apos;t supported. Use a PNG or JPG.</p>}
+      {fileError && <p className="text-[11px] text-danger">That file type isn&apos;t supported. Use a PNG or JPG.</p>}
       <input
         ref={fileRef}
         type="file"

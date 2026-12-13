@@ -4,6 +4,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS, TOOLS } from "@/lib/tools";
+import { BRAND } from "@/design/brand";
+import ThemeToggle from "@/design/ThemeToggle";
 
 const mobileItem = (active: boolean) =>
   `px-3 py-2.5 rounded-lg text-sm font-medium text-left ${
@@ -40,16 +42,17 @@ export default function Navbar() {
   }, [pathname]);
 
   return (
-    <nav ref={navRef} className="relative shrink-0 h-[59px] bg-surface-raised border-b border-surface-border flex items-center gap-7 px-4 md:px-7">
+    <nav ref={navRef} className="relative shrink-0 h-[59px] bg-surface-raised border-b border-surface-border flex items-center gap-3 md:gap-7 px-4 md:px-7">
       <Link
         href="/"
-        className="font-bold text-[16px] tracking-tight flex items-center gap-2"
+        className="font-bold text-[16px] tracking-tight flex items-center gap-2 whitespace-nowrap"
       >
-        <span
-          className="w-5 h-5 rounded-md shrink-0"
-          style={{ background: "linear-gradient(135deg,var(--accent),var(--accent-dark))" }}
-        />
-        Aetherform
+        <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true" className="shrink-0">
+          <rect x="1" y="1" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="14" cy="14" r="9" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="14" cy="14" r="2.5" style={{ fill: "var(--accent)" }} />
+        </svg>
+        <span className="font-display font-extrabold">{BRAND.name}</span>
       </Link>
 
       <div className="hidden md:flex items-center gap-1">
@@ -121,11 +124,13 @@ export default function Navbar() {
         })}
       </div>
 
+      <ThemeToggle className="ml-auto" />
+
       <button
         onClick={() => setMenuOpen((v) => !v)}
         aria-label="Menu"
         aria-expanded={menuOpen}
-        className="md:hidden ml-auto w-10 h-10 flex items-center justify-center rounded-lg text-xl text-text-primary hover:bg-surface-overlay"
+        className="md:hidden w-10 h-10 flex items-center justify-center rounded-lg text-xl text-text-primary hover:bg-surface-overlay"
       >
         {menuOpen ? "✕" : "☰"}
       </button>
