@@ -45,4 +45,12 @@ describe("sheetMarkup", () => {
     const s = sheetMarkup(analyze([]), art, meta);
     expect(s.startsWith("<svg")).toBe(true);
   });
+  it("clips the drawing to its frame so construction lines cannot cross the title strip or the notes", () => {
+    const s = sheetMarkup(c(), art, meta);
+    const id = /<clipPath id="([^"]+)"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(s)!;
+    expect(id).not.toBeNull();
+    expect(s).toContain(`clip-path="url(#${id[1]})"`);
+    expect(parseFloat(id[3])).toBeGreaterThan(76 + 24); // starts below the title strip
+    expect(parseFloat(id[3]) + parseFloat(id[5])).toBeLessThan(1200 - 120); // ends above the notes
+  });
 });

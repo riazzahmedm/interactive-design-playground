@@ -62,7 +62,7 @@ export function sheetMarkup(c: Construction, art: SheetArt, meta: SheetMeta): st
 
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">`,
-    `<defs><filter id="sheet-grey" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="0.35" intercept="0.5"/><feFuncG type="linear" slope="0.35" intercept="0.5"/><feFuncB type="linear" slope="0.35" intercept="0.5"/></feComponentTransfer></filter></defs>`,
+    `<defs><clipPath id="sheet-frame"><rect x="${areaX}" y="${areaY}" width="${areaW}" height="${areaH}"/></clipPath><filter id="sheet-grey" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="0.35" intercept="0.5"/><feFuncG type="linear" slope="0.35" intercept="0.5"/><feFuncB type="linear" slope="0.35" intercept="0.5"/></feComponentTransfer></filter></defs>`,
     `<rect width="${W}" height="${H}" fill="${PAPER}"/>`,
     `<rect x="${M}" y="${M}" width="${W - 2 * M}" height="${H - 2 * M}" fill="none" stroke="${INK}" stroke-width="2.5"/>`,
     `<line x1="${M}" y1="${M + HEAD}" x2="${W - M}" y2="${M + HEAD}" stroke="${INK}" stroke-width="2"/>`,
@@ -70,11 +70,11 @@ export function sheetMarkup(c: Construction, art: SheetArt, meta: SheetMeta): st
       i > 0 ? `<line x1="${cell.x}" y1="${M}" x2="${cell.x}" y2="${M + HEAD}" stroke="${INK}" stroke-width="2"/>` : "",
       `<text x="${cell.x + 28}" y="${M + HEAD / 2 + 6}" ${font(18, 600)}>${esc(cell.t)}</text>`,
     ]),
-    `<g transform="translate(${f(ox)} ${f(oy)}) scale(${f(k)})">`,
+    `<g clip-path="url(#sheet-frame)"><g transform="translate(${f(ox)} ${f(oy)}) scale(${f(k)})">`,
     `<g filter="url(#sheet-grey)">${art.inner}</g>`,
     box,
     overlay,
-    `</g>`,
+    `</g></g>`,
     `<line x1="${M}" y1="${noteY - 30}" x2="${W - M}" y2="${noteY - 30}" stroke="${INK}" stroke-width="0" />`,
     `<text x="${M + 30}" y="${noteY}" ${font(16, 700)}>REFERENCE</text>`,
     `<text x="${M + 30}" y="${noteY + 30}" ${font(14)}>${lines.map((l, i) => `<tspan x="${M + 30}" dy="${i === 0 ? 0 : 22}">${esc(l)}</tspan>`).join("")}</text>`,

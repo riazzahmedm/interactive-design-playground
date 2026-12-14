@@ -110,30 +110,24 @@ export function refine(outlines: Outline[], strictness: number, accepted: Set<st
   }
 
   const paths = all.map(({ o, pts, runs }, oi) => {
-    const d: string[] = [];
-    let started = false;
-    const to = (p: Pt) => { d.push(`${started ? "L" : "M"}${n(p.x)} ${n(p.y)}`); started = true; };
-    let wholeCircle = false;
-    runs.forEach((r, ri) => {
+    // 1. Final geometry of every run (accepted snaps applied).
+    type G =
+      | { k: "arc"; c: Circle; s: Pt; e: Pt; sweep: 0 | 1; moved: boolean }
+      | { k: "line"; a: Pt; b: Pt }
+      | { k: "free"; pts: Pt[] }
+      | { k: "circle"; c: Circle };
+    const geo: G[] = runs.map((r, ri) => {
       const key = `${oi}:${ri}`;
       const sl = runPoints(pts, r);
       if (r.kind === "arc") {
         const c0 = r.circle;
         const c: Circle = { cx: centreTo.get(key)?.x ?? c0.cx, cy: centreTo.get(key)?.y ?? c0.cy, r: radiusTo.get(key) ?? c0.r };
-        if (runs.length === 1 && r.span >= 359.5) {
-          d.push(`M${n(c.cx + c.r)} ${n(c.cy)}A${n(c.r)} ${n(c.r)} 0 1 1 ${n(c.cx - c.r)} ${n(c.cy)}A${n(c.r)} ${n(c.r)} 0 1 1 ${n(c.cx + c.r)} ${n(c.cy)}Z`);
-          wholeCircle = true;
-          return;
-        }
-        // Only an arc that was actually moved has its ends re-projected; an untouched arc keeps its original ends so it still meets its neighbours exactly.
-        const moved = radiusTo.has(key) || centreTo.has(key);
-        const proj = (p: Pt): Pt => { if (!moved) return p; const dx = p.x - c.cx, dy = p.y - c.cy, l = Math.hypot(dx, dy) || 1; return { x: c.cx + (dx / l) * c.r, y: c.cy + (dy / l) * c.r }; };
-        const s = sl[0], m = sl[Math.floor(sl.length / 2)], e = sl[sl.length - 1];
-        const sweep = (m.x - s.x) * (e.y - m.y) - (m.y - s.y) * (e.x - m.x) > 0 ? 1 : 0;
-        to(proj(s));
-        const pe = proj(e);
-        d.push(`A${n(c.r)} ${n(c.r)} 0 ${r.span > 180 ? 1 : 0} ${sweep} ${n(pe.x)} ${n(pe.y)}`);
-      } else if (r.kind === "line") {
+        if (runs.length === 1 && r.span >= 359.5) return { k: "circle", c };
+        const s0 = sl[0], m = sl[Math.floor(sl.length / 2)], e0 = sl[sl.length - 1];
+        const sweep = (m.x - s0.x) * (e0.y - m.y) - (m.y - s0.y) * (e0.x - m.x) > 0 ? 1 : 0;
+        return { k: "arc", c, s: s0, e: e0, sweep, moved: radiusTo.has(key) || centreTo.has(key) };
+      }
+      if (r.kind === "line") {
         let a = sl[0], b = sl[sl.length - 1];
         const target = lineTo.get(key);
         if (target !== undefined) {
@@ -143,12 +137,66 @@ export function refine(outlines: Outline[], strictness: number, accepted: Set<st
           a = { x: mx - ux * h, y: my - uy * h };
           b = { x: mx + ux * h, y: my + uy * h };
         }
-        to(a);
-        to(b);
-      } else {
-        sl.forEach(to);
+        return { k: "line", a, b };
       }
+      return { k: "free", pts: sl };
     });
+
+    // 2. Where a line meets an arc, join them at the point where the line touches the circle.
+    //    The fit tolerance lets a line run a little way into a curve; the tangent point is what a designer would draw.
+    const maxMove = 0.1 * size;
+    const join = (li: number, ai: number, lineEnd: "a" | "b", arcEnd: "s" | "e") => {
+      const L = geo[li], A = geo[ai];
+      if (L.k !== "line" || A.k !== "arc") return;
+      const dx = L.b.x - L.a.x, dy = L.b.y - L.a.y, len2 = dx * dx + dy * dy;
+      if (len2 === 0) return;
+      const t = ((A.c.cx - L.a.x) * dx + (A.c.cy - L.a.y) * dy) / len2;
+      const T = { x: L.a.x + t * dx, y: L.a.y + t * dy };
+      const dist = Math.hypot(A.c.cx - T.x, A.c.cy - T.y);
+      const cur = lineEnd === "a" ? L.a : L.b;
+      if (Math.hypot(T.x - cur.x, T.y - cur.y) > maxMove || Math.abs(dist - A.c.r) > 0.02 * size) return; // not a tangent join: leave it alone
+      if (lineEnd === "a") L.a = T; else L.b = T;
+      if (arcEnd === "s") A.s = T; else A.e = T;
+    };
+    const closedLoop = o.closed && runs.length > 1;
+    for (let i = 0; i < geo.length; i++) {
+      const next = i + 1 < geo.length ? i + 1 : closedLoop ? 0 : -1;
+      if (next < 0) continue;
+      join(i, next, "b", "s");
+      join(next, i, "a", "e");
+    }
+
+    // 3. Emit the path.
+    const d: string[] = [];
+    let started = false;
+    const to = (p: Pt) => { d.push(`${started ? "L" : "M"}${n(p.x)} ${n(p.y)}`); started = true; };
+    let wholeCircle = false;
+    for (const g of geo) {
+      if (g.k === "circle") {
+        const c = g.c;
+        d.push(`M${n(c.cx + c.r)} ${n(c.cy)}A${n(c.r)} ${n(c.r)} 0 1 1 ${n(c.cx - c.r)} ${n(c.cy)}A${n(c.r)} ${n(c.r)} 0 1 1 ${n(c.cx + c.r)} ${n(c.cy)}Z`);
+        wholeCircle = true;
+      } else if (g.k === "arc") {
+        const { c } = g;
+        const onCircle = (p: Pt): Pt => { const dx = p.x - c.cx, dy = p.y - c.cy, l = Math.hypot(dx, dy) || 1; return { x: c.cx + (dx / l) * c.r, y: c.cy + (dy / l) * c.r }; };
+        const S = g.moved ? onCircle(g.s) : g.s, E = g.moved ? onCircle(g.e) : g.e;
+        // The "large arc" flag comes from the sweep between the end points about the centre, not from the fit's span.
+        const aS = Math.atan2(S.y - c.cy, S.x - c.cx), aE = Math.atan2(E.y - c.cy, E.x - c.cx);
+        let sweepAngle = (g.sweep ? aE - aS : aS - aE) % (Math.PI * 2);
+        if (sweepAngle < 0) sweepAngle += Math.PI * 2;
+        // Near a half circle the two possible arcs differ visibly; a radius of exactly half the chord leaves only one.
+        const half = Math.hypot(E.x - S.x, E.y - S.y) / 2;
+        const nearHalf = Math.abs(sweepAngle - Math.PI) < (15 * Math.PI) / 180 && Math.abs(c.r - half) <= 0.03 * size;
+        const rOut = nearHalf ? half : c.r;
+        to(S);
+        d.push(`A${n(rOut)} ${n(rOut)} 0 ${!nearHalf && sweepAngle > Math.PI ? 1 : 0} ${g.sweep} ${n(E.x)} ${n(E.y)}`);
+      } else if (g.k === "line") {
+        to(g.a);
+        to(g.b);
+      } else {
+        g.pts.forEach(to);
+      }
+    }
     if (o.closed && !wholeCircle) d.push("Z");
     return d.join("");
   });

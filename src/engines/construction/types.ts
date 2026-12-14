@@ -6,6 +6,8 @@ export type Pt = { x: number; y: number };
 export interface Outline {
   points: Pt[];
   closed: boolean;
+  /** index of the source element (in document order among drawable shapes), so a corrected shape can replace it */
+  shape?: number;
 }
 
 export interface Circle {

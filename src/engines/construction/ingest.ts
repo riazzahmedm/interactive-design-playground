@@ -1,3 +1,4 @@
+import type { ShapeInfo } from "./corrected";
 import type { Outline, Pt } from "./types";
 
 /** An error whose message is safe to show to the user as-is. */
@@ -15,6 +16,8 @@ export interface Ingested {
   inner: string;
   viewBox: { x: number; y: number; w: number; h: number };
   outlines: Outline[];
+  /** per drawable element (document order): how to put a refined path back inside it */
+  shapes: ShapeInfo[];
   warnings: string[];
 }
 
@@ -168,14 +171,14 @@ function paints(el: Element, root: Element): boolean {
 const MAX_GEOMETRY = 5000;
 
 /** Browser only. Samples every drawn shape into polylines in the root's user space (transforms applied). */
-export function flattenSvg(svg: string): { outlines: Outline[]; hasText: boolean } {
+export function flattenSvg(svg: string): { outlines: Outline[]; shapes: ShapeInfo[]; hasText: boolean } {
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:800px;opacity:0;pointer-events:none;overflow:hidden";
   host.innerHTML = svg;
   document.body.appendChild(host);
   try {
     const root = host.querySelector("svg") as SVGSVGElement | null;
-    if (!root) return { outlines: [], hasText: false };
+    if (!root) return { outlines: [], shapes: [], hasText: false };
     const vb = parseViewBox(root) ?? { x: 0, y: 0, w: 800, h: 800 }; // read before we overwrite width/height
     root.setAttribute("width", "800");
     root.setAttribute("height", "800");
@@ -183,7 +186,9 @@ export function flattenSvg(svg: string): { outlines: Outline[]; hasText: boolean
     const nodes = Array.from(root.querySelectorAll(GEOMETRY));
     if (nodes.length > MAX_GEOMETRY) throw new IngestError(`That SVG has over ${MAX_GEOMETRY} shapes. Simplify it and try again.`);
     const outlines: Outline[] = [];
-    for (const node of nodes) {
+    const shapes: ShapeInfo[] = nodes.map(() => ({ inverse: [1, 0, 0, 1, 0, 0], scale: 1 }));
+    for (let shapeIndex = 0; shapeIndex < nodes.length; shapeIndex++) {
+      const node = nodes[shapeIndex];
       if (node.closest(NON_RENDERED) || !paints(node, root)) continue;
       const el = node as unknown as SVGGeometryElement;
       const len = el.getTotalLength();
@@ -193,6 +198,9 @@ export function flattenSvg(svg: string): { outlines: Outline[]; hasText: boolean
       if (!(len > 0) || !Number.isFinite(len) || !rootInv || !elScreen) continue;
       const ctm = rootInv.multiply(elScreen);
       const scale = Math.hypot(ctm.a, ctm.b) || 1;
+      const parentScreen = (node.parentElement as unknown as SVGGraphicsElement | null)?.getScreenCTM?.();
+      const inv = parentScreen ? rootInv.multiply(parentScreen).inverse() : new DOMMatrix();
+      shapes[shapeIndex] = { inverse: [inv.a, inv.b, inv.c, inv.d, inv.e, inv.f], scale };
       const count = Math.min(MAX_POINTS, Math.max(16, Math.ceil((len * scale) / Math.max(target, 1e-6))));
       const step = (len / count) * scale; // sample spacing in root units
       let current: Pt[] = [];
@@ -200,7 +208,7 @@ export function flattenSvg(svg: string): { outlines: Outline[]; hasText: boolean
         if (current.length >= 3) {
           const a = current[0], b = current[current.length - 1];
           const meets = Math.hypot(a.x - b.x, a.y - b.y) <= step * 2;
-          outlines.push({ points: meets && current.length > 3 ? current.slice(0, -1) : current, closed: closedHint || meets });
+          outlines.push({ points: meets && current.length > 3 ? current.slice(0, -1) : current, closed: closedHint || meets, shape: shapeIndex });
         }
         current = [];
       };
@@ -214,7 +222,7 @@ export function flattenSvg(svg: string): { outlines: Outline[]; hasText: boolean
       }
       flush(node.localName === "circle" || node.localName === "ellipse" || node.localName === "polygon");
     }
-    return { outlines, hasText: root.querySelector("text") !== null };
+    return { outlines, shapes, hasText: root.querySelector("text") !== null };
   } finally {
     host.remove();
   }
@@ -233,7 +241,7 @@ export async function ingestFile(file: File): Promise<Ingested> {
   const root = doc.documentElement;
   inlineUses(root);
   const clean = new XMLSerializer().serializeToString(root);
-  const { outlines, hasText } = flattenSvg(clean);
+  const { outlines, shapes, hasText } = flattenSvg(clean);
   const warnings: string[] = [];
   if (hasText) warnings.push("Text found: convert it to outlines to include it in the construction.");
   if (/<style[\s>]/i.test(text)) warnings.push("Embedded stylesheets were removed, so colours may differ. The construction is unaffected.");
@@ -248,5 +256,5 @@ export async function ingestFile(file: File): Promise<Ingested> {
     }
   }
   const attrs = rootPresentation(root);
-  return { svg: clean, inner: `<g ${attrs}>${root.innerHTML}</g>`, viewBox, outlines, warnings };
+  return { svg: clean, inner: `<g ${attrs}>${root.innerHTML}</g>`, viewBox, outlines, shapes, warnings };
 }
