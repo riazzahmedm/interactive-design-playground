@@ -6,6 +6,7 @@ import ArtboardFrame from "@/components/canvas/ArtboardFrame";
 import { pendingFile } from "@/core/pendingFile";
 import { analyze } from "@/engines/construction/analyze";
 import { IngestError, ingestFile, type Ingested } from "@/engines/construction/ingest";
+import { correctedSvg } from "@/engines/construction/corrected";
 import { downloadSvgAsPng, downloadSvgText } from "@/engines/construction/download";
 import { constructionSvg, refinedSvg } from "@/engines/construction/exports";
 import { overlayMarkup } from "@/engines/construction/overlay";
@@ -13,11 +14,12 @@ import { refine } from "@/engines/construction/refine";
 import { sheetMarkup } from "@/engines/construction/sheet";
 import type { Construction } from "@/engines/construction/types";
 
-type View = "original" | "construction" | "refined" | "sheet";
+type View = "original" | "construction" | "refined" | "corrected" | "sheet";
 const VIEWS: { id: View; label: string }[] = [
   { id: "original", label: "Original" },
   { id: "construction", label: "Construction" },
   { id: "refined", label: "Refined" },
+  { id: "corrected", label: "Corrected" },
   { id: "sheet", label: "Sheet" },
 ];
 // Document backgrounds for judging the artwork: not UI colours, so they do not follow the theme.
@@ -104,11 +106,19 @@ export default function LogoConstructionPage() {
   const toggleAccept = (id: string) => setAccepted((a) => { const n = new Set(a); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const stem = (name ?? "logo").replace(/\.svg$/i, "");
 
+  const baseline = useMemo(() => (construction ? refine(construction.outlines, strictness, new Set()) : null), [construction, strictness]);
+  // Only elements that an accepted snap actually moves are replaced; everything else stays exactly as drawn.
+  const corrected = useMemo(
+    () => (art && construction && refined && baseline ? correctedSvg(art, construction.outlines, refined.paths, baseline.paths) : ""),
+    [art, construction, refined, baseline]
+  );
+
   const sheet = useMemo(() => (art && construction ? sheetMarkup(construction, art, meta) : ""), [art, construction, meta]);
 
   const exportSvgText = (): { svg: string; w: number; h: number; bg?: string } | null => {
     if (!art || !construction || !refined) return null;
     const vb = art.viewBox;
+    if (view === "corrected") return { svg: corrected, w: vb.w, h: vb.h, bg: "#FFFFFF" };
     if (view === "sheet") return { svg: sheet, w: 1000, h: 1200, bg: "#ECECE8" };
     if (view === "refined") return { svg: refinedSvg(art, refined.paths, construction.size), w: vb.w, h: vb.h, bg: "#FFFFFF" };
     if (view === "construction") return { svg: constructionSvg(construction, art), w: vb.w, h: vb.h, bg: "#FFFFFF" };
@@ -147,7 +157,7 @@ export default function LogoConstructionPage() {
         </button>
       </div>
       <div>
-        <div className="font-mono text-[11px] tracking-wider text-text-secondary mb-2">VIEW <span className="opacity-60">(1–4)</span></div>
+        <div className="font-mono text-[11px] tracking-wider text-text-secondary mb-2">VIEW <span className="opacity-60">(1–5)</span></div>
         <div className="grid grid-cols-2 gap-1">
           {VIEWS.map((v) => (
             <button key={v.id} aria-pressed={view === v.id} onClick={() => setView(v.id)} className={`${seg(view === v.id)} rounded`}>{v.label}</button>
@@ -162,6 +172,13 @@ export default function LogoConstructionPage() {
         <input id="snap-range" type="range" min={0} max={1} step={0.05} value={strictness} onChange={(e) => setRange(Number(e.target.value))} className="w-full" style={{ accentColor: "rgb(var(--c-accent))" }} />
         <p className="text-[11px] text-text-secondary mt-1">How far a near-miss may move to sit on its construction. Accept each snap in the Findings panel.</p>
       </div>
+      {view === "corrected" && (
+        <p className="text-xs border border-surface-border rounded p-2.5 text-text-secondary">
+          {accepted.size === 0
+            ? "No snaps accepted yet, so this is your original, unchanged. Accept snaps in the Findings panel to correct it."
+            : `${accepted.size} snap${accepted.size > 1 ? "s" : ""} applied. Only the shapes that moved were redrawn; everything else is exactly as you drew it.`}
+        </p>
+      )}
       {view === "sheet" && (
         <div className="space-y-2">
           <div className="font-mono text-[11px] tracking-wider text-text-secondary">SHEET</div>
@@ -258,7 +275,9 @@ export default function LogoConstructionPage() {
       >
         {art ? (
           <ArtboardFrame label={`Artboard — ${name ?? "Logo"}`} width={W} height={H} background={view === "sheet" ? "#ECECE8" : PREVIEW_BG[bg]}>
-            {view === "sheet" ? (
+            {view === "corrected" ? (
+              <div style={{ width: W, height: H }} className="[&>svg]:block [&>svg]:w-full [&>svg]:h-full" role="img" aria-label={`${name}, corrected logo`} dangerouslySetInnerHTML={{ __html: corrected }} />
+            ) : view === "sheet" ? (
               <div style={{ width: W, height: H }} className="[&>svg]:block [&>svg]:w-full [&>svg]:h-full" role="img" aria-label={`${name}, construction sheet`} dangerouslySetInnerHTML={{ __html: sheet }} />
             ) : (
               <svg width={W} height={H} viewBox={`${art.viewBox.x} ${art.viewBox.y} ${art.viewBox.w} ${art.viewBox.h}`} style={{ display: "block" }} role="img" aria-label={`${name}, ${view} view`}>
